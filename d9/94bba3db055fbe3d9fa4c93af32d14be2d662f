@@ -1,0 +1,204 @@
+test-prompts/tools/helpers/README.md
+  s_40fb458975d044::t_7fb3fda78a9806 1-19
+test-prompts/generic-prompt-v2h-1919.md
+  s_40fb458975d044::t_e969e5b7a71d7c 9-10
+  s_40fb458975d044::t_dc778f4e0fc82c 1-8,11-378
+test-prompts/generic-prompt-v2-1955.md
+  s_c6ca9108452b75::t_aca007d9129bdb 1-194
+test-prompts/generic-prompt-v2-1919.md
+  s_c6ca9108452b75::t_c71bfe9dd852f9 1,4-18,22,29-196
+  s_c6ca9108452b75::t_aca007d9129bdb 2-3,23
+  s_c6ca9108452b75::t_9bc0479c94ea02 19-21,24-28
+test-prompts/generic-prompt-v2h-1924.md
+  s_40fb458975d044::t_e969e5b7a71d7c 9-10
+  s_40fb458975d044::t_dc778f4e0fc82c 1-8,11-374
+test-prompts/tools/session_usage.py
+  s_c6ca9108452b75::t_0666650603020b 1-99,101-107
+  s_c6ca9108452b75::t_9adaa52acacdda 100
+test-prompts/tools/helpers/crop.py
+  s_40fb458975d044::t_950092b7d10df5 1-128
+test-prompts/prep/.gitignore
+  s_40fb458975d044::t_db2637edfe2997 1-3
+test-prompts/tools/prep/scales.py
+  s_40fb458975d044::t_026283d68e7a90 6-18,22-24,67-88,92,94-95,97-99,101-102
+  s_40fb458975d044::t_d139cecb805825 1-5,25-38,40-42,44-66,89-91,93,96,100,103-114,117-153,157-185
+  s_40fb458975d044::t_2c1f17c5e3c020 19-21,115-116
+  s_40fb458975d044::t_69874739790d27 39,43,154-156
+test-prompts/tools/prep/run_prep.sh
+  s_40fb458975d044::t_cca46f3c76841d 1-2,4,8-12,14-26
+  s_40fb458975d044::t_ea2c4bfcc1b73a 13
+  s_40fb458975d044::t_6e8eef8f986ff1 3,5
+  s_40fb458975d044::t_9744fa8f32e246 6-7
+test-prompts/generic-prompt-v2-1924.md
+  s_c6ca9108452b75::t_aca007d9129bdb 1-196
+test-prompts/generic-prompt-v2h-1953.md
+  s_40fb458975d044::t_e969e5b7a71d7c 9-10
+  s_40fb458975d044::t_dc778f4e0fc82c 1-8,11-373
+test-prompts/tools/prep/maps.json
+  s_40fb458975d044::t_5972d3ddb8d591 1-33
+test-prompts/tools/prep/common.py
+  s_40fb458975d044::t_d6699b335e1d9a 95-104
+  s_40fb458975d044::t_ea2c4bfcc1b73a 34
+  s_40fb458975d044::t_7f03d59bc96b73 1-7,9-33,35-94,105-214
+  s_40fb458975d044::t_6e8eef8f986ff1 8
+test-prompts/tools/helpers/probe.py
+  s_40fb458975d044::t_e88ab78da6e893 1-66
+test-prompts/tools/prep/colours.py
+  s_40fb458975d044::t_6e8eef8f986ff1 24-26
+  s_40fb458975d044::t_699405f4dd8a27 1-14,22,28-45,48-59,63-76,78-129,132-136,138,147-155,157-168,170-179,182-201,207-212
+  s_40fb458975d044::t_ba2c1920e0e0c6 46-47
+  s_40fb458975d044::t_65ad641179adb8 77
+  s_40fb458975d044::t_aea29ca3a0eeb1 15-21,60-62,130-131,137,139-146,156,169,180-181
+  s_40fb458975d044::t_0c3b87e0b07391 23,27,202-206
+test-prompts/generic-prompt-v2h-1955.md
+  s_40fb458975d044::t_e969e5b7a71d7c 9-10
+  s_40fb458975d044::t_dc778f4e0fc82c 1-8,11-368
+test-prompts/generic-prompt-v2.md
+  s_c6ca9108452b75::t_548eb894964daf 25-26,29-30,33-36
+  s_c6ca9108452b75::t_40d30f787e2c45 1-2,12-24,31,41-204
+  s_c6ca9108452b75::t_ded7f54ba014f8 3-11
+  s_c6ca9108452b75::t_1ef7253b622a09 27-28,32,37-40
+test-prompts/generic-prompt-v2h.md
+  s_40fb458975d044::t_815107d968e64c 1-315
+test-prompts/tools/prep/README.md
+  s_40fb458975d044::t_b74ceaa2b06072 1-11,13-19,21-30,33-41,49-53
+  s_40fb458975d044::t_7fb3fda78a9806 32,45-47
+  s_40fb458975d044::t_9744fa8f32e246 12,20,31,42-44,48,54
+test-prompts/tools/prep/summary.py
+  s_40fb458975d044::t_71f03188754b99 167,172
+  s_40fb458975d044::t_a10a982a447ed8 1-166,168-171,173-188
+test-prompts/work-week-48.md
+  s_40fb458975d044::t_bc0d46d81056f4 65-68,77-83,126-127
+  s_40fb458975d044::t_d62ec107c4cf34 85-90,120-121
+  s_40fb458975d044::t_7fb3fda78a9806 91-96,119
+  s_40fb458975d044::t_c744f4c0f48d69 109-118
+  s_40fb458975d044::t_c03c9d4e29230d 40,42,46,49-53,60-61
+  s_40fb458975d044::t_892ee61d3179e9 29
+  s_40fb458975d044::t_81fe77fe6039e2 1-28,30-39,41,43-45,47-48,54-59,62-64,69-76,84,122-125,128-147
+  s_40fb458975d044::t_14e32232f8404a 97-108
+test-prompts/tools/helpers/trace.py
+  s_40fb458975d044::t_7b7c16cc1ef4af 1-14,22-23,26-31,35-46,48-63,65-79,88-96,99-136,144-151,153-167,181-189,191-192,194-202
+  s_40fb458975d044::t_d5ba52ef4f2fc7 32-34,47,168-180,190,193
+  s_40fb458975d044::t_95cf7240ada20c 85-86
+  s_40fb458975d044::t_b160111b522f2b 15-18,64,80-84,87,152
+  s_40fb458975d044::t_bbf6737524f0e1 19-21,97-98,137-142
+  s_40fb458975d044::t_94d253af9d8428 24-25,143
+test-prompts/tools/prep/ink.py
+  s_40fb458975d044::t_6e8eef8f986ff1 7
+  s_40fb458975d044::t_1fcef3b59532ff 1-6,8-83,85-88,90-127
+  s_40fb458975d044::t_d6699b335e1d9a 84,89
+test-prompts/generic-prompt-v2p-1955.md
+  s_40fb458975d044::t_450f8f63fd1c17 1-265
+test-prompts/tools/run_stats.py
+  s_40fb458975d044::t_71a7f5c280d5df 1-140
+.gitignore
+  s_40fb458975d044::t_87260f85cb29d2 5
+  s_40fb458975d044::t_b63579e27f6934 4
+  s_40fb458975d044::t_7fb3fda78a9806 6
+test-prompts/generic-prompt-v2p.md
+  s_40fb458975d044::t_69ec3a4fd6a30f 1-278
+test-prompts/tools/prep/inspect_inputs.py
+  s_40fb458975d044::t_7e9ab4eae8bb87 128,130,133-134,136,139
+  s_40fb458975d044::t_7960c943617644 162-163
+  s_40fb458975d044::t_89f4d7c0da7856 164-165,167-168,170-175
+  s_40fb458975d044::t_d404befdbcb0a5 1-60,62,78-127,129,131-132,135,137-138,140-161,166,169,176-215
+  s_40fb458975d044::t_9d7bcaffd2519a 61,63-77
+test-prompts/generic-prompt-v2-1953.md
+  s_c6ca9108452b75::t_aca007d9129bdb 1-194
+test-prompts/generic-prompt-v2p-1919.md
+  s_40fb458975d044::t_450f8f63fd1c17 1-267
+test-prompts/promp-v2-result-analysis.md
+  s_40fb458975d044::t_bf53a817326b5f 776
+  s_40fb458975d044::t_e5d35011f38ed3 1-22,29-191,197,677-679
+  s_40fb458975d044::t_492d91308ab50c 581-586,591-596,599-600,602-608
+  s_40fb458975d044::t_e58a46c334de7a 680-775,777-794,797-804
+  s_40fb458975d044::t_892ee61d3179e9 26,888-915
+  s_40fb458975d044::t_0d1b739fbd5654 310-312
+  s_40fb458975d044::t_82b065c6a0846f 198-261,273-305,329-330,333-335,341-346,351-355,364-368,553-555
+  s_40fb458975d044::t_02027fe314f4ee 356-363
+  s_40fb458975d044::t_22f9bcb766409d 23
+  s_40fb458975d044::t_fca8e15933ad59 556-580,587-590,597-598,601,609-668,671-676
+  s_40fb458975d044::t_c5efbc0cd196a0 369-552
+  s_40fb458975d044::t_6ce54c2e743edc 669-670
+  s_40fb458975d044::t_fb978a4b49bad0 795-796
+  s_40fb458975d044::t_c03c9d4e29230d 27,315,916-1044
+  s_40fb458975d044::t_bc0d46d81056f4 28,1045-1174
+  s_40fb458975d044::t_2e90806baf8a74 347-350
+  s_40fb458975d044::t_04d6520b5ad3a0 192-196
+  s_40fb458975d044::t_23b87e3050e4d7 262-272,306
+  s_40fb458975d044::t_749b14102b3656 24-25,805-887
+  s_40fb458975d044::t_7d70ebb87071c8 307-309,313-314,316-328,331-332,336-340
+test-prompts/tools/prep/offset.py
+  s_40fb458975d044::t_e9d5797196a974 26,29-30,36,303-304,309-311
+  s_40fb458975d044::t_2a930681754eed 193-202,255,291-302,305-308,312-318,320-327
+  s_40fb458975d044::t_0b47e91889290c 242-248,250,280,287
+  s_40fb458975d044::t_6e8eef8f986ff1 7,14,27-28,40
+  s_40fb458975d044::t_f0ff60dc800bd4 13,41-42,173,276-277,279,288-289
+  s_40fb458975d044::t_69f6c51e440d11 1-6,8-12,15-25,31-35,43-172,174-192,203-241,249,251-254,256-275,278,282-286,290,319,328-331,333-337,342-347,350-379,382-391,393-405
+  s_40fb458975d044::t_14fa3790f770f3 37-39,281,332,338-341,348-349,380-381,392
+test-prompts/tools/helpers/overlay.py
+  s_40fb458975d044::t_3f0fef0f17b97d 1-7,10-48,50-63,67,74-85,88-91
+  s_40fb458975d044::t_1a5919bdedc60d 8-9,49,64-66,68-73,86-87
+test-prompts/generic-prompt-v2p-1924.md
+  s_40fb458975d044::t_450f8f63fd1c17 1-267
+test-prompts/tools/fill_prompt.py
+  s_c6ca9108452b75::t_83e0c7619fc1d1 1-3,5,9-37,39-61,84-95,105-110,113-122
+  s_40fb458975d044::t_dc778f4e0fc82c 4,6-8,62-83,111-112
+  s_40fb458975d044::t_e969e5b7a71d7c 100-102
+  s_40fb458975d044::t_0c929b961cfd33 38,96-99,103-104
+test-prompts/tools/prep/map_type.py
+  s_40fb458975d044::t_ba2c1920e0e0c6 119-121,154-155,262-263
+  s_40fb458975d044::t_6e8eef8f986ff1 7-12,21,24
+  s_40fb458975d044::t_ddc2af8acd85da 1-6,13-20,22-23,27,36-93,95-96,98-101,103-105,113-118,122,143-153,156-165,167-180,183-199,201-219,221-226,228-230,232,234-245,252-261,264-305
+  s_40fb458975d044::t_a5f47f64f7fce2 94,97,102,106-112,123-142,166,181-182,200,231,233
+  s_40fb458975d044::t_8b5b70ebdd73a0 220,227,246-251
+  s_40fb458975d044::t_9744fa8f32e246 25-26,28-35
+test-prompts/tools/prep/tiles.py
+  s_40fb458975d044::t_69874739790d27 1-90
+test-prompts/generic-prompt-v2p-1953.md
+  s_40fb458975d044::t_450f8f63fd1c17 1-265
+test-prompts/tools/prep/frame.py
+  s_40fb458975d044::t_71a8681a40cbb7 1,3-5,16-18,22-52,56,58-60,65,94-95,98-121,123-133,137-142,150-168
+  s_40fb458975d044::t_3ddd1e514b4ab0 10-12,14-15,74-75,85,87-90,92,143-149
+  s_40fb458975d044::t_65dc82c5d0d575 2
+  s_40fb458975d044::t_db72d6590ef91c 19,134
+  s_40fb458975d044::t_cdfee8ac6d9e9e 53-55,64,76-84,91,96-97,122
+  s_40fb458975d044::t_04c6b346b6963e 6,9,57,61-63,66-73,86,93
+  s_40fb458975d044::t_6e8eef8f986ff1 7-8,13,20-21,135-136
+test-prompts/tools/helpers/_hc.py
+  s_40fb458975d044::t_6387b20cb4c0af 1-139
+test-prompts/1919-v1.md
+  s_2a7b5215454e66::t_86d5954e7df725 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "d994bba3db055fbe3d9fa4c93af32d14be2d662f",
+  "prompts": {},
+  "sessions": {
+    "s_2a7b5215454e66": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69fb1d3b-f822-43c4-8498-e6ecb1d0a534",
+        "model": "unknown"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    },
+    "s_40fb458975d044": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fbab8bdf-c5a5-4007-996c-51b1a589d4a9",
+        "model": "unknown"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    },
+    "s_c6ca9108452b75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "efc31a2e-ea10-42c1-af57-1ef500e46aea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    }
+  }
+}
