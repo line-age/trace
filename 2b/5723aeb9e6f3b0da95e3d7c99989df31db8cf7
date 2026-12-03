@@ -1,0 +1,65 @@
+test-prompts/generic-prompt-v2h2-1924.md
+  s_40fb458975d044::t_a60d667b05f9ec 1-387
+test-prompts/tools/helpers2/trace.py
+  s_40fb458975d044::t_2623223ba071fa 70-71,74-84,93-97,124,148,226,230,281
+  s_40fb458975d044::t_fbd9a953032cf5 85-92
+  s_40fb458975d044::t_21730c10a00945 290
+  s_40fb458975d044::t_b6dd2b4bd5e304 14-22,24-26,28-38,41-42,45-56
+  s_40fb458975d044::t_732dcad73a981b 1-13,23,40,43-44,57-69,72-73,98-109,122-123,128-144,152-157,159-160,163-165,169-171,175-188,190-195,198-209,212-217,219-223,229,231,233-234,242-249,259-280,285,292-293,295-300
+  s_40fb458975d044::t_9eed9bac9fccf0 240,257
+  s_40fb458975d044::t_4b3f767ffff7d9 27,39,110-121,125-127,145-147,149-151,158,161-162,166-168,172-174,189,196-197,210-211,218,224-225,227-228,232,235-239,241,250-256,258,282-284,286-289,291,294
+.gitignore
+  s_40fb458975d044::t_8f67a51a30bf5d 8
+  s_40fb458975d044::t_a60d667b05f9ec 7
+  s_40fb458975d044::t_bfa96e8d9ad243 9
+test-prompts/work-week-48.md
+  s_40fb458975d044::t_e8658bddb78fb0 127,129-136,139-140
+  s_40fb458975d044::t_db5cd08b1a109b 128
+  s_40fb458975d044::t_fc1b85ed106561 113-114,116-126
+  s_40fb458975d044::t_7f792ceeda9d01 115
+  s_40fb458975d044::t_8a6cdaec39ed00 108-112
+  s_40fb458975d044::t_676f07dc389b3b 137-138
+test-prompts/generic-prompt-v2h2-1955.md
+  s_40fb458975d044::t_a60d667b05f9ec 1-381
+test-prompts/tools/run_stats.py
+  s_40fb458975d044::t_6bd1474b919c78 8,68,85,94-95,147
+  s_40fb458975d044::t_e90c195754e688 10,19,98-102,112-114,135,149
+  s_40fb458975d044::t_17f296b1ba7927 48-51,91-92
+  s_40fb458975d044::t_2d5d157da08f49 96-97
+test-prompts/generic-prompt-v2h2-1919.md
+  s_40fb458975d044::t_a60d667b05f9ec 1-391
+test-prompts/generic-prompt-v2h2-1953.md
+  s_40fb458975d044::t_a60d667b05f9ec 1-386
+test-prompts/prompt-v2h2-result-analysis.md
+  s_40fb458975d044::t_83901b18691c3b 39
+  s_40fb458975d044::t_1cb9eeae452723 1-38,40-133
+test-prompts/tools/helpers2/README.md
+  s_40fb458975d044::t_a60d667b05f9ec 1-22
+test-prompts/generic-prompt-v2h2.md
+  s_40fb458975d044::t_a60d667b05f9ec 249-250
+  s_40fb458975d044::t_88eced1df7f6f7 1-248,251-328
+test-prompts/tools/helpers2/_hc.py
+  s_40fb458975d044::t_2f5284c47da151 1
+test-prompts/tools/helpers2/crop.py
+  s_40fb458975d044::t_77ea9701bb6f53 1
+test-prompts/tools/helpers2/overlay.py
+  s_40fb458975d044::t_8dc55b92a3278a 1
+test-prompts/tools/helpers2/probe.py
+  s_40fb458975d044::t_52f34467a9cc84 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "2b5723aeb9e6f3b0da95e3d7c99989df31db8cf7",
+  "prompts": {},
+  "sessions": {
+    "s_40fb458975d044": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fbab8bdf-c5a5-4007-996c-51b1a589d4a9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    }
+  }
+}
