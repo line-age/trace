@@ -1,0 +1,48 @@
+test-prompts/generic-prompt-v2h2-1919.md
+  s_40fb458975d044::t_ce39bfa3292e72 85,89,127,129-132,134-137,139-141
+test-prompts/generic-prompt-v2h-1953.md
+  s_40fb458975d044::t_ce39bfa3292e72 83,87,103,130,132-135
+test-prompts/generic-prompt-v2h2-1924.md
+  s_40fb458975d044::t_ce39bfa3292e72 85,89,127,129-132,134-141
+test-prompts/generic-prompt-v2h-1955.md
+  s_40fb458975d044::t_ce39bfa3292e72 83,87,104,124,126-129
+test-prompts/generic-prompt-v2h2-1953.md
+  s_40fb458975d044::t_ce39bfa3292e72 83,87,103,130,132-135
+test-prompts/tools/prep/README.md
+  s_0fd52c08383a36::t_2e6d6290919d1c 48
+  s_40fb458975d044::t_a6f5b933bd8a31 49
+test-prompts/generic-prompt-v2h-1919.md
+  s_40fb458975d044::t_ce39bfa3292e72 85,89,127,129-132,134-137,139-141
+test-prompts/tools/prep/common.py
+  s_40fb458975d044::t_96254816cfb221 184-187
+test-prompts/generic-prompt-v2h2-1955.md
+  s_40fb458975d044::t_ce39bfa3292e72 83,87,104,124,126-129
+test-prompts/generic-prompt-v2h-1924.md
+  s_40fb458975d044::t_ce39bfa3292e72 85,89,127,129-132,134-141
+.gitignore
+  s_40fb458975d044::t_a889d095d784be 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "1c61bde5bcdc1c5043227776081e65ebbd673ab2",
+  "prompts": {},
+  "sessions": {
+    "s_0fd52c08383a36": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d317bb2-8ab9-439b-921d-ac61448f1a64",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    },
+    "s_40fb458975d044": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fbab8bdf-c5a5-4007-996c-51b1a589d4a9",
+        "model": "unknown"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    }
+  }
+}
