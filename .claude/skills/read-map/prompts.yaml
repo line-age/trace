@@ -91,7 +91,9 @@ steps:
       a swatch on the left and a label on the right. For each entry, crop the swatch and type
       it: a line (measure stroke width, colour, dash length and gap if dashed), an area (solid
       fill, hatch or stipple, with the dot or line spacing) or a point symbol (keep its
-      template). Mark the entry that matches {target_description} as the target. Then test
+      template). A legend printed at an angle (a conic sheet warped to lon/lat) is typed
+      after turning each line swatch level. Mark the entry that matches {target_description}
+      as the target. Then test
       each swatch against the map: a symbol whose template matches almost nothing on the
       map, while the map clearly shows that symbol, has a bad template. Say so; do not
       lower the threshold until it matches.
@@ -263,7 +265,8 @@ steps:
       Explain each path by the legend class that fits it best, including chance. For the
       target, use the swatch's colour, weight and pattern, with the dash length free per
       path around the swatch's (draftsmen vary it). For a continuous line broken only by
-      removals, use a solid class. Call a path the target only when its log-odds beat chance
+      removals, use a solid class. When the target itself is solid, cut its strokes across
+      into short pieces and let weight and colour alone separate it from other solid lines. Call a path the target only when its log-odds beat chance
       by the margin and beat every other class. Judge stroke weight on the whole path, not
       only per piece: draftsmen vary dash length but not pen weight, and a grid line's
       remnants line up so well that alignment alone outvotes a wrong weight. The legend's own
@@ -383,8 +386,8 @@ code_components:
   # step id -> the code that carries it out today (paths relative to pipeline/; spotter/ runs
   # in its own venv). Each function is an evolvable component scored by its step's metrics.
   check_sheet: [setup/warp_sheet.py]
-  gather_priors: [setup/fetch_data.sh, setup/make_borders.py]
-  separate_ink: [explain.py:ink_mask, explain.py:paper_background, setup/make_ink.py]
+  gather_priors: [setup/fetch_data.sh, setup/make_borders.py, common.py:sheet_extent]
+  separate_ink: [explain.py:ink_mask, explain.py:paper_background, setup/make_ink.py, common.py:sheet_valid]
   read_legend: [legend.py]
   measure_styles: [learn_styles.py]
   fix_georef: [border_fit.py, borders.py:find_borders]
@@ -396,7 +399,7 @@ code_components:
   cooperate: [run_explain.py:main, legacy/multipass.py]
   residual_pieces: [classify_residual.py:pieces, common.py:bar_stats]
   link_pieces: [classify_residual.py:link_llr, classify_residual.py:gap_evidence, classify_residual.py:classify]
-  classify_paths: [classify_residual.py:bar_llr, classify_residual.py:background_model, classify_residual.py:classify]
+  classify_paths: [classify_residual.py:bar_llr, classify_residual.py:background_model, classify_residual.py:classify, classify_residual.py:target_model, classify_residual.py:stroke_cut]
   bridge_breaks: [bridge.py:join_score, bridge.py:main]
   topology: [bridge.py:main]   # junctions and end causes only; sections and owner labels not yet
   diagnose: [diagnose_breaks.py, tally_breaks.py]

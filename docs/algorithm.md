@@ -37,7 +37,7 @@ Two masks exist; they are used by different steps.
 
 | Mask | Rule | Used by |
 |---|---|---|
-| `ink.tif` | mean RGB < 110 **S**, inside alpha | prep, paint_out, extend_text, text_mask, learn_styles, border_fit |
+| `ink.tif` | on the sheet (`common.sheet_valid`: alpha > 0, or without alpha everything but the zero fill connected to the raster edge), and mean RGB < the midpoint of the dark-ink mode and the paper mode of the grey histogram **M** (paper = the peak, dark ink = the peak below half of it; smoothed σ = 2 grey levels) or CIELAB chroma > paper chroma + 25 **R** (paper chroma = median within 3 grey levels of the paper mode). This sheet: grey < 119, chroma > 33.9 | prep, paint_out, extend_text, text_mask, learn_styles, border_fit |
 | `explain.ink_mask` | paper L\* = mode of the L\* histogram **M**; ink if L\* < paper − 25 **R** or chroma > paper chroma + 25 **R** | legend, run_explain, bridge |
 
 `explain.paper_background`: the local paper colour everywhere, a Gaussian blur (σ = 12 px
@@ -47,7 +47,7 @@ are paper (inside a big pool), the sheet's median paper colour. Erased ink is fi
 ## 3. County boundaries (`setup/make_borders.py`)
 
 Newberry AHCB IL/IN/KY, counties with `START_N <= 19370701 <= END_N`, clipped to the sheet's
-extent (a literal box **S**). 92 counties. Their outlines, unioned, are the boundary prior.
+extent (`common.sheet_extent`: the lon/lat bounding box of the sheet's valid pixels **M**). 92 counties. Their outlines, unioned, are the boundary prior.
 
 ## 4. Shape layers (`prep.py`, `common.explain`)
 
@@ -136,9 +136,21 @@ held out. This sheet: 295 measurements, held-out median 7.0 → 3.7 px, 90th per
    gap = median gap, width = area / total dash length, colour = mean Lab); **solid area** if
    ≤ 2 pieces, > 60% filled, ≥ 0.5h on both sides; **stipple** if ≥ 10 pieces with median size
    < 0.05h²; otherwise **symbol** (binary template). The target is the entry whose label
-   contains every word of `OIL PIPE LINE` (the one input naming what to find).
+   contains every word of `$TRACE_TARGET` (default `OIL PIPE LINE`; the one input naming
+   what to find). A swatch tilted more than 1° that does not already pass the line test is
+   turned level (specks smaller than its stroke width squared dropped first) and typed again;
+   it is kept turned only if it then reads as a line (`tilt_deg` in its entry), so symbols and
+   areas keep their templates as printed.
 
 This sheet: OIL PIPE LINE line, dashed, dash 34, gap 5, width 6.9, Lab (18.2, 2.9, 4.3).
+
+1953 FPC sheet (swatches typed by `describe` from their measured boxes; the whole step has not
+run there yet, so `entries`/`swatch` are untested on it): three solid pipe-line entries,
+tilted about 13° (the conic sheet warped to lon/lat), each about 126 px long:
+"Existing" black, width 4.1, Lab (20.0, -0.6, 16.3); "Certificated or under construction"
+pink, width 3.7, Lab (53.8, 38.7, 29.6); "Pending Commission action" orange, width 4.2,
+Lab (71.5, 32.4, 73.3). A fourth line entry ("Number refers to ownership list") is the black
+line with a number above it.
 DRILLING WELL, DRY HOLE, REFINERY, NEW POOL symbols; OIL POOL solid area; GAS POOL stipple.
 `bbox` is `[row0, col0, row1, col1]`.
 
@@ -228,6 +240,31 @@ line's remnants line up well enough to outvote a wrong width piece by piece). So
 **solid** if solid > 8; else **chance**.
 
 Output `explain_paths.gpkg` layer `paths`: 187 paths, 73 target (classify-only on the saved removal raster).
+
+### A solid target (`classify_residual.target_model`)
+
+When the target's swatch is one piece (`pattern` solid, as on the 1953 FPC sheet), there are
+no dashes to chain, and the classes differ only by weight and colour. Everything above holds,
+except:
+
+- **Pieces.** The residual is first cut across every stroke (`stroke_cut`): geodesic distance
+  through the ink from one seed per connected component (Dijkstra, steps 1 and √2), and a
+  pixel is cut where its band (distance // C) is above a neighbour's. C = 10 x swatch width
+  **R**, at most 56 px **C** (a piece's diagonal must stay under `bar_stats`' 80 px). Cuts
+  follow bends and branches; a square lattice cut corners into slivers too small to keep.
+  The target's "dash" is C and its gap 0 (so P = C: link reach 3C, bridge reach 20C).
+- **Links.** Target term = the solid term (only removed ground or ≤ 2 px of paper in the
+  gap). Ends closer than 2 sw (across a cut: often < 1 px, which the dashed model refuses)
+  are scored without the sideways/wedge terms: turn (half-normal σ = 15° vs U[0, 25°]) + sw
+  ratio + removed cost + existence against chance = another end within a disc of radius 2 sw.
+- **Classes.** No dash term (cut lengths say nothing). Target = Σ piece width/colour terms +
+  Σ links + path width term; solid = Σ links. So a solid path is the target exactly when the
+  swatch's weight and colour explain its pieces better than the sheet's own pieces do.
+
+Spot check only (no truth yet): on one 800 x 600 window of the 1953 sheet, raw ink with no
+removal stages, the "Existing" swatch marked only black stretches and the "Pending" swatch
+only orange ones; neither took the other's line, gas-field hatching or boundaries. Labels
+and numbers on the lines break chains there, since nothing was removed.
 
 ## 14. Join each line (`bridge.py`)
 
@@ -339,9 +376,11 @@ the polygonizing in `pool_areas`.
 
 ## Debts (the S values, and other known gaps)
 
-- The 110 grey threshold, `common.LEG`, the 11 px pool square, the 118 px grid stamp, the
-  pool-square and strip widths in text and borders, and the literal sheet extent should all
-  come from the sheet (histograms, `legend.json`, the raster's own bounds).
+- `common.LEG`, the 11 px pool square, the 118 px grid stamp, the pool-square and strip
+  widths in text and borders should all come from the sheet (histograms, `legend.json`).
+- The spotter's blank-tile test (step 6) still uses grey 110.
+- For another sheet, `make_borders.py` still names the 1937 date, IL/IN/KY and
+  `borders_1937.gpkg`.
 - Two ink masks exist; one measured mask should serve every step.
 - Dry-hole symbols match zero times: the legend template doesn't fit their map versions.
 - Ground truth covers two hand-traced patches only (B to tune on, D held out) and isn't

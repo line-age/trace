@@ -60,7 +60,7 @@ def main():
 
     legend = json.load(open(OUT / "legend.json"))
     tgt = next(e for e in legend if e["target"])
-    target = dict(width=tgt["width"], lab=np.array(tgt["colour_lab"]), dash=tgt["dash"], gap=tgt["gap"])
+    target = cr.target_model(tgt)
     spots = json.load(open(SPOTS))
     extended = json.load(open(OUT / "text_extended.json"))
     grid = load_masks()["grid"]
@@ -146,7 +146,7 @@ def classify_only():
             say(f"legend {k}: {v}", t0)
         np.savez_compressed(cache, ink=s.ink, removed=s.removed)
     tgt = next(e for e in legend if e["target"])
-    target = dict(width=tgt["width"], lab=np.array(tgt["colour_lab"]), dash=tgt["dash"], gap=tgt["gap"])
+    target = cr.target_model(tgt)
     paths = cr.classify(s.ink, rgb, ink, s.removed, target, log=lambda m: say(m, t0))
     feats = [(p["points"], {k: p[k] for k in ("n", "llr_target", "llr_solid", "cls", "dash", "sw", "removed_gap")}) for p in paths]
     write_lines(OUT / "explain_paths.gpkg", "paths", gt, feats,

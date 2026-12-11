@@ -16,6 +16,13 @@
        solid   a continuous line that removed features broke up: gaps must be removed or tiny
      A path is the target if its target score beats chance by MARGIN and beats solid.
 
+The target may itself be a solid line (target_model: the legend swatch is one piece, as on the
+1953 FPC sheet). Its residual is then cut across the stroke into short pieces (stroke_cut: so
+piece statistics, which assume short straight bars, still hold), its links use the solid gap rule,
+and the target differs from the "solid" class only by the pieces' width and colour: a solid
+path is the target if the swatch's weight and colour explain it better than the sheet's own
+piece distribution does.
+
 Every parameter is either measured (legend swatch, sheet statistics) or a relative tolerance.
 The terms in full: docs/algorithm.md, step 13.
 """
@@ -23,6 +30,8 @@ The terms in full: docs/algorithm.md, step 13.
 import networkx as nx
 import numpy as np
 from scipy import ndimage as ndi
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
 from common import bar_stats
@@ -33,6 +42,51 @@ MAX_GROUP = 400       # ends per matching problem; larger groups are cut at thei
 LINK_PERIODS = 3.0    # how far a link may reach, in legend periods
 MAX_REMOVED_PERIODS = 8.0
 DENSITY_RADIUS = 300  # px, for the local density of piece ends
+CUT_WIDTHS = 10.0     # a solid target is cut into pieces this many stroke widths long (path length)
+MAX_CUT = 56          # ... at most: a cut piece's diagonal must stay under bar_stats' 80 px limit
+
+
+def target_model(entry):
+    """The target's line model from its legend entry (legend.json). A dashed line keeps the
+    swatch's dash and gap. A solid line has neither: its 'dash' is the lattice spacing its
+    residual is cut at (CUT_WIDTHS stroke widths, capped by MAX_CUT) and its gap is 0."""
+    solid = entry.get("pattern") == "solid"
+    return dict(width=entry["width"], lab=np.array(entry["colour_lab"]), solid=solid,
+                dash=float(min(CUT_WIDTHS * entry["width"], MAX_CUT)) if solid else entry["dash"],
+                gap=0.0 if solid else entry["gap"])
+
+
+def stroke_cut(ink, step):
+    """Cut every stroke across itself every `step` px of path length, so a long solid line becomes
+    short, nearly straight pieces whose ends face each other across a one-pixel cut (still ink in
+    the original). The distance is geodesic, through the ink, from one seed pixel per connected
+    component; a pixel is cut where its band (distance // step) is above a neighbour's. Cuts so
+    follow the stroke round bends and branches (a square lattice cut corners into slivers too
+    small to keep as pieces)."""
+    H, W = ink.shape
+    ys, xs = np.nonzero(ink)
+    idx = -np.ones(ink.shape, np.int64)
+    idx[ys, xs] = np.arange(len(ys))
+    src, dst, wt = [], [], []
+    for dy, dx, c in ((0, 1, 1.0), (1, 0, 1.0), (1, 1, np.sqrt(2)), (1, -1, np.sqrt(2))):
+        a = idx[0:H - dy, max(0, -dx):W - max(0, dx)]
+        b = idx[dy:H, max(0, dx):W - max(0, -dx)]
+        m = (a >= 0) & (b >= 0)
+        src.append(a[m])
+        dst.append(b[m])
+        wt.append(np.full(int(m.sum()), c))
+    src, dst, wt = np.concatenate(src), np.concatenate(dst), np.concatenate(wt)
+    G = coo_matrix((wt, (src, dst)), shape=(len(ys), len(ys))).tocsr()
+    comp, _ = ndi.label(ink, np.ones((3, 3)))
+    _, seeds = np.unique(comp[ys, xs], return_index=True)
+    dist = dijkstra(G, directed=False, indices=seeds, min_only=True)
+    band = np.floor(dist / step).astype(np.int64)
+    cut = np.zeros(len(ys), bool)
+    hi = np.where(band[src] > band[dst], src, dst)
+    cut[hi[band[src] != band[dst]]] = True
+    out = ink.copy()
+    out[ys[cut], xs[cut]] = False
+    return out
 
 
 def pieces(ink, rgb, legend_dash):
@@ -106,9 +160,9 @@ def link_llr(pi, pj, ei, ej, orig_ink, removed, target, lam, lab=None, axes=None
     b, ob = ej
     v = b - a
     d = np.linalg.norm(v)
-    if d < 1:
+    if d < 1 and not target.get("solid"):  # (a solid target's cut pieces do touch: their ends meet across the cut)
         return None
-    u = v / d
+    u = v / max(d, 1e-9)
     # two ends closer than two stroke widths nearly touch: the direction between them is noise
     # (as in bridge.py), so only the pieces' own axes are compared
     close = d < 2 * max(pi["sw"], pj["sw"])
@@ -146,11 +200,24 @@ def link_llr(pi, pj, ei, ej, orig_ink, removed, target, lam, lab=None, axes=None
         s = log_n(turn, 0, 15) + np.log(2) + np.log(25) + t_lat + t_sw - 0.1 * rem / period + t_exist
     else:
         s = -np.inf
+    if target.get("solid"):
+        # the target is the continuous line itself: only removed ground or a hairline breaks it.
+        # Ends that nearly touch (across a stroke cut, or a hairline) carry no sideways or wedge
+        # evidence (the direction between them is noise): chance is another piece end falling
+        # within 2 stroke widths, target is the line going on.
+        if close and blank <= 2:
+            disc = np.pi * (2 * max(pi["sw"], pj["sw"])) ** 2
+            t = (log_n(turn, 0, 15) + np.log(2) + np.log(25) + t_sw - 0.1 * rem / period
+                 + np.log(0.8) - np.log(1 - np.exp(-max(lam * disc, 1e-6))))
+        else:
+            t = s
     return dict(t=t, s=s, d=d, blank=blank, rem=rem)
 
 
 def classify(ink, rgb, orig_ink, removed, target, log=print):
     """Returns paths: list of dict(points, n, llr_target, llr_solid, cls)."""
+    if target.get("solid"):
+        ink = stroke_cut(ink, target["dash"])
     ps, lab_all = pieces(ink, rgb, target["dash"])
     kept = np.zeros(lab_all.max() + 1, np.int32)
     kept[[p["id"] for p in ps]] = [p["id"] for p in ps]
@@ -226,8 +293,9 @@ def classify(ink, rgb, orig_ink, removed, target, log=print):
         lt = sum(bar_llr(b, target, bg) for b in bars) + sum(l["t"] for l in links)
         ls = sum(l["s"] for l in links)
         dash_med = float(np.median([b["L"] for b in bars]))
-        # dash length free per path, but drawn from around the swatch's (log-normal, wide)
-        lt += log_n(np.log(dash_med / target["dash"]), 0, 0.7)
+        if not target.get("solid"):  # a solid target's pieces are cuts: their length says nothing
+            # dash length free per path, but drawn from around the swatch's (log-normal, wide)
+            lt += log_n(np.log(dash_med / target["dash"]), 0, 0.7)
         # stroke weight is a legend channel and, unlike dash length, the draftsman's pen does not
         # vary it: the path's median weight must match the swatch's (log-normal, narrow) against
         # a uniform log-ratio over [-1.5, 1.5]. Per-piece width alone was outvoted by alignment:

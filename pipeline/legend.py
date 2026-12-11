@@ -13,6 +13,7 @@ Writes out/legend.json. Nothing here knows what the map is about.
 """
 
 import json
+import os
 import re
 
 import numpy as np
@@ -89,6 +90,17 @@ def swatch(ink, ln):
     return (y0 + rows.min(), left + colsx.min(), y0 + rows.max() + 1, left + colsx.max() + 1), h
 
 
+def tilt_deg(m):
+    """Angle of the mask's long axis from horizontal (degrees, counter-clockwise as seen)."""
+    ys, xs = np.nonzero(m)
+    if len(ys) < 3:
+        return 0.0
+    p = np.c_[xs, ys].astype(float)
+    _, V = np.linalg.eigh(np.cov((p - p.mean(0)).T))
+    u = V[:, 1]
+    return float((np.degrees(np.arctan2(-u[1], u[0])) + 90) % 180 - 90)
+
+
 def describe(rgb, ink, bbox, h):
     y0, x0, y1, x1 = bbox
     m = ink[y0:y1, x0:x1]
@@ -98,6 +110,20 @@ def describe(rgb, ink, bbox, h):
     w, hgt = x1 - x0, y1 - y0
     lbl, n = ndi.label(m, np.ones((3, 3)))
     base = dict(bbox=[int(v) for v in bbox], colour_lab=[round(float(v), 1) for v in lab], width=round(width, 1))
+    tilt = tilt_deg(m)
+    if abs(tilt) > 1 and not (w >= 2.5 * h and hgt <= 0.8 * h):
+        # a line swatch printed at an angle (a conic sheet warped to lon/lat tilts its legend):
+        # turned level, it is typed by the same rules. Kept only if it then reads as a line, so
+        # symbols and areas keep their templates as printed.
+        sizes = ndi.sum(m, lbl, range(1, n + 1))
+        keep = np.isin(lbl, 1 + np.nonzero(sizes >= width ** 2)[0])  # specks smaller than the stroke's own square are noise
+        r = ndi.rotate(keep.astype(np.uint8), -tilt, order=0, reshape=True).astype(bool)
+        rows, cols = np.nonzero(r)
+        r = r[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
+        if r.shape[1] >= 2.5 * h and r.shape[0] <= 0.8 * h:
+            m, (hgt, w) = r, r.shape
+            lbl, n = ndi.label(m, np.ones((3, 3)))
+            base["tilt_deg"] = round(tilt, 1)
     if w >= 2.5 * h and hgt <= 0.8 * h:
         sl = ndi.find_objects(lbl)
         runs = sorted((s[1].start, s[1].stop) for s in sl if s is not None)
@@ -117,7 +143,7 @@ def describe(rgb, ink, bbox, h):
     return dict(base, kind="symbol", template=m.astype(int).tolist())
 
 
-def main(target="OIL PIPE LINE"):
+def main(target=os.environ.get("TRACE_TARGET", "OIL PIPE LINE")):
     spots = json.load(open(SPOTS))
     ds = gdal.Open(SHEET)
     lns = entries(spots)

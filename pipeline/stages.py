@@ -18,7 +18,7 @@ from scipy.spatial import cKDTree
 
 from border_fit import boundary_px, chain_parts, resample
 from borders import shift_field
-from common import DATA, HERE, OUT, S
+from common import DATA, HERE, OUT, S, sheet_extent
 from explain import rgb_to_lab
 from extend_text import geom, letters, strip
 
@@ -185,7 +185,7 @@ def boundary_stage(state, gt, strip_px=12, win=160, half=4, min_cover=0.4):
 def river_px(gt):
     srs = osr.SpatialReference()
     srs.ImportFromEPSG(4326)
-    sheet = ogr.CreateGeometryFromWkt("POLYGON((-91.12 39.64,-86.93 39.64,-86.93 36.73,-91.12 36.73,-91.12 39.64))")
+    sheet = ogr.CreateGeometryFromWkt(sheet_extent())
     out = []
     for f in ("ne_10m_rivers_lake_centerlines", "ne_10m_rivers_north_america"):
         ds = ogr.Open(str(DATA / f"ne/{f}/{f}.shp"))

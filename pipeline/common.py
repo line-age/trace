@@ -124,6 +124,35 @@ def load_ink():
     return ds.ReadAsArray().astype(bool), ds.GetGeoTransform(), ds.GetProjection()
 
 
+def sheet_valid(arr):
+    """Pixels on the sheet, from a (bands, rows, cols) array: alpha > 0 if the raster has an alpha
+    band (the 1937 warp), otherwise everything but the margin, i.e. the zero fill connected to
+    the raster's edge that a warp leaves around the sheet (the 1953 FPC sheet). Black ink inside
+    the sheet is never connected to the edge: the sheet's own paper margin surrounds it."""
+    if arr.shape[0] > 3:
+        return arr[3] > 0
+    lb, _ = ndi.label((arr[:3] == 0).all(0))
+    edge = np.unique(np.r_[lb[0], lb[-1], lb[:, 0], lb[:, -1]])
+    return ~np.isin(lb, edge[edge > 0])
+
+
+_EXTENT = {}
+
+
+def sheet_extent():
+    """The sheet's extent as a lon/lat WKT box: the bounding box of its valid pixels. Outside
+    data (county lines, rivers) is clipped to it; nothing about a particular sheet is assumed."""
+    if SHEET not in _EXTENT:
+        ds = gdal.Open(SHEET)
+        gt = ds.GetGeoTransform()
+        v = sheet_valid(ds.ReadAsArray())
+        r, c = np.nonzero(v.any(1))[0], np.nonzero(v.any(0))[0]
+        x0, x1 = gt[0] + c[0] * gt[1], gt[0] + (c[-1] + 1) * gt[1]
+        y0, y1 = gt[3] + (r[-1] + 1) * gt[5], gt[3] + r[0] * gt[5]
+        _EXTENT[SHEET] = f"POLYGON(({x0} {y1},{x1} {y1},{x1} {y0},{x0} {y0},{x0} {y1}))"
+    return _EXTENT[SHEET]
+
+
 def line_se(length, theta):
     """A one-pixel-wide straight structuring element: the 'stamp' used for openings."""
     r = int(length) // 2

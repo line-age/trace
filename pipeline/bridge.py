@@ -160,7 +160,8 @@ def main():
     removed = gdal.Open(str(OUT / "explain_removed.tif")).ReadAsArray()
     residual = ink & (removed == 0)
     tgt = next(e for e in json.load(open(OUT / "legend.json")) if e["target"])
-    period, gap = tgt["dash"] + tgt["gap"], tgt["gap"]
+    model = cr.target_model(tgt)  # a solid target: period = its cut length, gap 0
+    period, gap = model["dash"] + model["gap"], model["gap"]
 
     ogr_ds = ogr.Open(str(OUT / "explain_paths.gpkg"))
     llr = {f.GetFID(): f.GetField("llr_target") for f in ogr_ds.GetLayerByName("paths")}

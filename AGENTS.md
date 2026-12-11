@@ -70,8 +70,9 @@ even after you stop waiting, blocking later calls. Use QGIS only for viewing.
 
 - Missing lines around Wood River (the Shell line going southwest, most of Ajax); the second
   line of some parallel pairs is only partly found.
-- `setup/make_ink.py` uses a fixed grey threshold (110), and `stages.py`/`make_borders.py`
-  carry this sheet's extent as a literal box. Both should come from the sheet.
+- A solid target (`classify_residual.target_model`, for the 1953 FPC sheet) has only been
+  spot-checked on one window of raw ink; it has no score yet. The legend's entry finder has
+  not run on 1953 (tilted labels), and `make_borders.py` still names 1937 and IL/IN/KY.
 - Dry-hole symbols match zero times: their legend template doesn't fit their map versions.
 - Recall is about 0.75. Patch D (held out, the number to report): 0.79 recall / 1.00 precision /
   3 breaks with pools left out of the score, 0.74 / 1.00 / 5 with them in. Patch B (tuning):

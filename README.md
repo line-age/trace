@@ -56,7 +56,7 @@ TRACE_RUN=learned ./qpy run_explain.py --classify-only --reuse-symbols
 | # | Script | What it does | Writes (in `work/`) |
 |---|---|---|---|
 | 1 | `setup/warp_sheet.py` | Georeferences the scan from 22 hand-read control points | `sheet-warped.tif` |
-| 2 | `setup/make_ink.py` | First ink mask | `ink.tif` |
+| 2 | `setup/make_ink.py` | First ink mask (dark or coloured, cuts measured from the sheet) | `ink.tif` |
 | 3 | `setup/make_borders.py` | County boundaries as of 1937-07-01 | `out/borders_1937.gpkg` |
 | 4 | `prep.py` | Grid, pools, heavy strokes, clean dashes | `out/masks.npz`, `out/dashes.json` |
 | 5 | `paint_out.py` | Paints grid and chained dashes out, for the spotter | `out/sheet-painted.png` |
@@ -123,6 +123,7 @@ Truth traced on a different scan (for example national gas traces) passes `--tru
 |---|---|---|
 | `TRACE_WORK` | `../work` | Working directory: inputs and outputs |
 | `TRACE_SHEET` | `$TRACE_WORK/sheet-warped.tif` | The georeferenced scan |
+| `TRACE_TARGET` | `OIL PIPE LINE` | Words of the legend label that names the target (`legend.py`) |
 | `TRACE_RUN` | empty | `learned` uses the learned dash styles (steps 10 and 13 need it) |
 | `TRACE_SPOTTER_PY` | `$TRACE_WORK/spotter/venv/bin/python` | The spotter's Python |
 | `TRACE_TESSERACT` | `tesseract` on PATH | Tesseract, for single letters |

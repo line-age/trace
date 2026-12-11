@@ -1,4 +1,4 @@
-"""County boundaries as of 1 July 1937, clipped to the sheet: $TRACE_WORK/out/borders_1937.gpkg.
+"""County boundaries as of 1 July 1937, clipped to the sheet's extent (common.sheet_extent): $TRACE_WORK/out/borders_1937.gpkg.
 
 From the Newberry Atlas of Historical County Boundaries (fetch_data.sh), IL / IN / KY. A county
 is kept if START_N <= 19370701 <= END_N (yyyymmdd integers). Layers: county_lines_1937 (one
@@ -11,18 +11,17 @@ from pathlib import Path
 from osgeo import ogr, osr
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from common import DATA, OUT  # noqa: E402
+from common import DATA, OUT, sheet_extent  # noqa: E402
 
 DATE = 19370701
 SHAPES = {st: f"{st}/{st}_AtlasHCB/{st}_Historical_Counties/{st}_Historical_Counties.shp" for st in ("IL", "IN", "KY")}
-SHEET_BOX = "POLYGON((-91.12 39.64,-86.93 39.64,-86.93 36.73,-91.12 36.73,-91.12 39.64))"  # this sheet's extent
 
 
 def main():
     dst = osr.SpatialReference()
     dst.ImportFromEPSG(4326)
     dst.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
-    sheet = ogr.CreateGeometryFromWkt(SHEET_BOX)
+    sheet = ogr.CreateGeometryFromWkt(sheet_extent())  # measured from the sheet's valid pixels
     polys, keep = [], []
     for st, p in SHAPES.items():
         ds = ogr.Open(str(DATA / "ahcb" / p))
