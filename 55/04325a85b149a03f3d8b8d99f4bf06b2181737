@@ -1,0 +1,79 @@
+test-prompts/generic-prompt-v3-1955.md
+  s_40fb458975d044::t_ce39bfa3292e72 1-429
+test-prompts/tools/agents3/region.md
+  s_f30801ccd41fb1::t_151d7edd61edf7 1-97
+test-prompts/tools/agents3/check.md
+  s_f30801ccd41fb1::t_4104094181752c 1-68
+test-prompts/generic-prompt-v3.md
+  s_40fb458975d044::t_33affe220bc241 307
+  s_40fb458975d044::t_6a744e665df11c 1-306,308-368
+test-prompts/tools/agents3/network.md
+  s_12a4ff2e6435d5::t_9b8f2724a9a92a 1-72
+test-prompts/tools/prep/map_type.py
+  s_40fb458975d044::t_0670b9d2b40e27 45-48,52,294
+  s_40fb458975d044::t_cc77d4652c3f41 287-293,295-302
+test-prompts/tools/prep/README.md
+  s_40fb458975d044::t_d1c2a3c8a11ee8 31
+test-prompts/generic-prompt-v3-1953.md
+  s_40fb458975d044::t_ce39bfa3292e72 1-434
+.gitignore
+  s_40fb458975d044::t_88530611e98ee9 9
+test-prompts/tools/README.md
+  s_0fd52c08383a36::t_1bf1012b079274 1-82
+test-prompts/generic-prompt-v3-1919.md
+  s_40fb458975d044::t_ce39bfa3292e72 1-439
+test-prompts/tools/agents3/review.md
+  s_12a4ff2e6435d5::t_e144a66abbfb12 1-58
+test-prompts/generic-prompt-v3-1924.md
+  s_40fb458975d044::t_ce39bfa3292e72 1-439
+test-prompts/work-week-48.md
+  s_40fb458975d044::t_67d9047fb8b205 68-74
+  s_40fb458975d044::t_3c127664c0c647 164-165
+  s_40fb458975d044::t_24f088d038bdcb 179,187-188
+  s_40fb458975d044::t_3e69a8f1722951 169-178
+  s_40fb458975d044::t_5c6d77ce32cf75 61-67
+test-prompts/tools/agents3/README.md
+  s_40fb458975d044::t_d1c2a3c8a11ee8 1-21
+test-prompts/prompt-v3-result-analysis.md
+  s_40fb458975d044::t_9f407ede72cec6 1-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.3",
+  "base_commit_sha": "5504325a85b149a03f3d8b8d99f4bf06b2181737",
+  "prompts": {},
+  "sessions": {
+    "s_0fd52c08383a36": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d317bb2-8ab9-439b-921d-ac61448f1a64",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    },
+    "s_12a4ff2e6435d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f691f9d-68f0-476f-b4fe-ea5ab8f50964",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    },
+    "s_40fb458975d044": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fbab8bdf-c5a5-4007-996c-51b1a589d4a9",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    },
+    "s_f30801ccd41fb1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69815f02-b533-458d-aacb-b2aa1f6c4496",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    }
+  }
+}
