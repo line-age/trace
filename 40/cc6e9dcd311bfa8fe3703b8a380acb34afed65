@@ -1,0 +1,100 @@
+.gitignore
+  s_40fb458975d044::t_97d3a32e728470 11
+test-prompts/generic-prompt-v2h5-1924.md
+  s_40fb458975d044::t_97d3a32e728470 1-180,183-200,202-228,238-257,260-295,297-338
+  s_40fb458975d044::t_284ef2b90854a6 181-182
+  s_40fb458975d044::t_a5b72cb17c9681 258-259
+  s_40fb458975d044::t_c4ea10834af6fd 201,229-237,296
+test-prompts/prompt-v2h5-result-analysis.md
+  s_40fb458975d044::t_51c3cceda05acd 1-78,80-83,85-196,199-272
+  s_40fb458975d044::t_a6383bc039cfce 79,84,197-198
+test-prompts/generic-prompt-v2h5-wrapper.md
+  s_40fb458975d044::t_c825db8c9fe84e 1-32
+test-prompts/symbol-decisions/README.md
+  s_40fb458975d044::t_c4ea10834af6fd 31-36
+test-prompts/generic-prompt-v2h5-1924-task.md
+  s_40fb458975d044::t_97d3a32e728470 1-179,182-199,201-227,237-256,259-294,296-305
+  s_40fb458975d044::t_c4ea10834af6fd 200,228-236,295
+  s_40fb458975d044::t_284ef2b90854a6 180-181
+  s_40fb458975d044::t_a5b72cb17c9681 257-258
+test-prompts/generic-prompt-v2h5-1955.md
+  s_40fb458975d044::t_97d3a32e728470 1-170,173-190,192-218,228-247,250-285,287-328
+  s_40fb458975d044::t_284ef2b90854a6 171-172
+  s_40fb458975d044::t_a5b72cb17c9681 248-249
+  s_40fb458975d044::t_c4ea10834af6fd 191,219-227,286
+test-prompts/tools/helpers5/trace.py
+  s_40fb458975d044::t_52d1bbe8673868 1-27,36-45,49-69,78-80,84-97,100-153,160-194,196-220,222-228,242-243,272-303,308,320,322-324,327-350,376-420,423-428,431-433,436-445
+  s_40fb458975d044::t_904ec7adeee23e 307,326,352,356-360
+  s_40fb458975d044::t_0bbbc3dc27e83e 28-35,46-48,70-77,81-83
+  s_40fb458975d044::t_de8a87b2ba525d 98,154-159,195,221,229-241,244-271,304-306,309-319,321,325,351,353-355,361-363,367,373-374,421-422,429-430,434-435
+  s_40fb458975d044::t_230e7ba5942605 99,364-366,368-372,375
+test-prompts/generic-prompt-v2h5-1953-task.md
+  s_40fb458975d044::t_a5b72cb17c9681 252-253
+  s_40fb458975d044::t_c4ea10834af6fd 195,223-231,290
+  s_40fb458975d044::t_284ef2b90854a6 175-176
+  s_40fb458975d044::t_97d3a32e728470 1-174,177-194,196-222,232-251,254-289,291-300
+test-prompts/tools/helpers5/README.md
+  s_40fb458975d044::t_e9ca0e9a8cdf86 1-69
+test-prompts/prompt-v2h4-result-analysis.md
+  s_40fb458975d044::t_910fa23dcea24c 184-201,233-235
+test-prompts/generic-prompt-v2h5-1955-task.md
+  s_40fb458975d044::t_c4ea10834af6fd 190,218-226,285
+  s_40fb458975d044::t_97d3a32e728470 1-169,172-189,191-217,227-246,249-284,286-295
+  s_40fb458975d044::t_a5b72cb17c9681 247-248
+  s_40fb458975d044::t_284ef2b90854a6 170-171
+test-prompts/generic-prompt-v2h5-1953.md
+  s_40fb458975d044::t_284ef2b90854a6 176-177
+  s_40fb458975d044::t_97d3a32e728470 1-175,178-195,197-223,233-252,255-290,292-333
+  s_40fb458975d044::t_a5b72cb17c9681 253-254
+  s_40fb458975d044::t_c4ea10834af6fd 196,224-232,291
+test-prompts/generic-prompt-v2h5-1919.md
+  s_40fb458975d044::t_97d3a32e728470 1-180,183-200,202-228,238-257,260-295,297-338
+  s_40fb458975d044::t_284ef2b90854a6 181-182
+  s_40fb458975d044::t_c4ea10834af6fd 201,229-237,296
+  s_40fb458975d044::t_a5b72cb17c9681 258-259
+test-prompts/tools/README.md
+  s_40fb458975d044::t_284ef2b90854a6 68-70
+  s_40fb458975d044::t_7be3f5c6f7d36d 72,86-88
+test-prompts/generic-prompt-v2h5.md
+  s_40fb458975d044::t_a5b72cb17c9681 178-179
+  s_40fb458975d044::t_c825db8c9fe84e 1-6,8-100,103-120,122-148,158-177,180-215,217-227
+  s_40fb458975d044::t_284ef2b90854a6 101-102
+  s_40fb458975d044::t_c4ea10834af6fd 7,121,149-157,216
+test-prompts/generic-prompt-v2h5-1919-task.md
+  s_40fb458975d044::t_284ef2b90854a6 180-181
+  s_40fb458975d044::t_97d3a32e728470 1-179,182-199,201-227,237-256,259-294,296-305
+  s_40fb458975d044::t_a5b72cb17c9681 257-258
+  s_40fb458975d044::t_c4ea10834af6fd 200,228-236,295
+test-prompts/tools/helpers5/_areas.py
+  s_40fb458975d044::t_1546b8fbd1d97a 1
+test-prompts/tools/helpers5/_hc.py
+  s_40fb458975d044::t_bebdbc3c601289 1
+test-prompts/tools/helpers5/crop.py
+  s_40fb458975d044::t_a6ebea40124274 1
+test-prompts/tools/helpers5/ink_check.py
+  s_40fb458975d044::t_2fd65dbe0804e1 1
+test-prompts/tools/helpers5/overlay.py
+  s_40fb458975d044::t_31d2c5605c6a78 1
+test-prompts/tools/helpers5/probe.py
+  s_40fb458975d044::t_681e627395141e 1
+test-prompts/tools/helpers5/project.py
+  s_40fb458975d044::t_07a81c3ce30d86 1
+test-prompts/tools/helpers5/report_tables.py
+  s_40fb458975d044::t_86cbeb8b5781bd 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.3",
+  "base_commit_sha": "40cc6e9dcd311bfa8fe3703b8a380acb34afed65",
+  "prompts": {},
+  "sessions": {
+    "s_40fb458975d044": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fbab8bdf-c5a5-4007-996c-51b1a589d4a9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    }
+  }
+}
