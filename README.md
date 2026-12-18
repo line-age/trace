@@ -5,10 +5,256 @@ Lineage candidate line tracing from georeferenced maps.
 Part of [Lineage](https://github.com/line-age/controlplane). What this component takes in,
 what it puts out, and what it depends on are described in the controlplane's
 [components.md](https://github.com/line-age/controlplane/blob/main/components.md#trace);
-this README will say how it is built once it is.
+this README says how it is built.
 
 Work is tracked in the [Trace](https://github.com/orgs/line-age/projects/5) project. The
 team lead is [@tisljaricleo](https://github.com/tisljaricleo). If that changes, the
 [controlplane's table](https://github.com/line-age/controlplane#projects-and-leads) is updated first.
 
-Nothing here yet.
+## What is here
+
+`lineage_trace`: a stateful [LangGraph](https://langchain-ai.github.io/langgraph/) workflow that takes one
+georeferenced map image and writes the oil and gas pipelines on it as a GeoPackage.
+
+```mermaid
+graph LR
+  S([image]) --> L[load_image]
+  L --> PL[preprocess_lines]
+  L --> PT[preprocess_text]
+  PT --> ET[extract_text]
+  PL --> EL[extract_lines]
+  ET --> EL
+  EL --> A[identify_pipelines<br/>Claude agent]
+  A --> P[package_results]
+  P --> G([pipelines.gpkg])
+```
+
+| Node | Stage | What it does | Method |
+|---|---|---|---|
+| `load_image` | `loading_image` | Reads the image, refuses it if it is not georeferenced 8-bit RGB, masks the scan collar, measures the sheet (printing screens, line width, share of coloured ink) | |
+| `preprocess_lines` | `preprocessing` | Ink mask of the whole sheet: which pixels are drawn linework | `ink_lines_v3` / `v2`, no weights |
+| `preprocess_text` | `preprocessing` | Tiles the sheet and makes the page variants the OCR reads (lines painted out, black ink only, colour layers); picks the OCR passes for this kind of sheet | |
+| `extract_text` | `extracting_text` | Runs the text models, turns their readings into labels (voting, gazetteer, number rules) | PP-OCRv6 medium + small, docTR on small sheets |
+| `extract_lines` | `extracting_lines` | Removes lettering from the ink mask with the text boxes, traces centre-lines, joins them across junctions into through-lines | `ink_centerline`, no weights |
+| `identify_pipelines` | `identifying_pipelines` | An agent decides which lines are pipelines, labels and joins them | Claude Agent SDK |
+| `package_results` | `packaging_results` | Checks the agent's decisions and writes the GeoPackage | |
+
+The two preprocessing nodes run side by side, because lines and text need different preprocessing and share
+none of it. The two extraction nodes do not: the line tracer removes lettering with the boxes the text stage
+finds, so `extract_lines` waits for `extract_text`. Lines take 15-30 s per map, text 8-10 minutes, so nothing is
+lost by that.
+
+The line and text methods are the final ones of the research phase (`lineage-tracing-models`: `ink_centerline`,
+and the whole-map text runner in quality mode), with their code copied unchanged. See "Checked against the
+research" below.
+
+## Quick start
+
+Step by step, for your own image: [QUICK-START.md](QUICK-START.md). In short:
+
+Python 3.10 or newer and [uv](https://docs.astral.sh/uv/).
+
+```
+uv sync --extra dev --extra sqlite          # or: pip install -e ".[dev,sqlite]"
+cp trace.example.yaml trace.yaml            # set weights_dir, and state_borders if you have the file
+export ANTHROPIC_API_KEY=...                # for the agent; not needed with --agent skip
+
+uv run lineage-trace run ../maps/1955_NG_G3701-P4-1955-U5_modified.tif \
+    --run-id fpc1955 \
+    --instructions "FPC map of major natural gas pipelines, 1955. Numbers along lines refer to the company index." \
+    --checkpoints sqlite
+uv run lineage-trace status fpc1955         # from another terminal: where is it
+```
+
+Models: the line tracer needs none. The text stage needs the OCR weights in `weights_dir`
+(`ppocr_big/`, `ppocrv5/`, `doctr/`). The research folder `lineage-tracing-models/weights` has them and can be
+used as it is; `scripts/download_models.sh` fetches the same files.
+
+`--agent skip` runs everything except the agent: the result then holds the traced lines and the text, and an
+empty `pipelines` layer. `--text-mode fast` takes 1-1.5 minutes for the text instead of 8-10, with clearly weaker
+text (see the research notes).
+
+From Python:
+
+```python
+from lineage_trace import Settings, build_graph, start_input, current_stage
+
+settings = Settings.load("trace.yaml")
+graph = build_graph(settings)                      # pass checkpointer=... to keep the state somewhere else
+cfg = {"configurable": {"thread_id": "fpc1955"}}
+state = graph.invoke(start_input("sheet.tif", settings, run_id="fpc1955",
+                                 instructions="dotted red is gas, ignore the rest",
+                                 extra_files=["legend.png"]), cfg)
+state["result"]["gpkg"]
+```
+
+## Input
+
+- **The image**: anything GDAL opens, 8-bit RGB, with a CRS and a geotransform. Any CRS works; the research
+  sheets are EPSG:4326.
+- **`instructions`** (optional): which symbols mean what on this sheet, in words. Goes to the agent.
+- **`extra_files`** (optional): files handed to the agent as they are: a legend crop, a company index, notes.
+
+## Output
+
+`<work_dir>/runs/<run-id>/pipelines.gpkg`, all layers in the CRS of the image:
+
+| Layer | Geometry | Content |
+|---|---|---|
+| `pipelines` | MultiLineString | One feature per pipeline: `pipeline_id`, `commodity`, `status`, `operator`, `label`, `confidence`, `evidence`, `attributes` (JSON), `length_km`, `n_lines`, `n_parts`, `max_bridge_px`, `source_line_ids` (JSON), `map_id` |
+| `text` | Polygon | One feature per label read on the map: `text`, `kind` (number, place, county, state, known, word, other), `conf`, `votes`, `ocr_text`, `angle_deg`, `height_px`, `lon`, `lat` |
+| `candidate_lines` | LineString | Every traced through-line with its attributes (`color`, `on_state_border`, `n_junctions`, `n_bends`, `parallel_run`, `max_join_px`, ...) and the `pipeline_id` it went to, if any |
+| `junction_pieces` | LineString | Centre-line inside junctions that no through-line accounts for |
+
+Text is a layer of the same GeoPackage, as polygons: the box keeps the position, size and angle of the
+lettering, opens in QGIS over the scan next to the lines, and labels can be joined to lines by distance. The
+same table is also written as `text/text.csv`.
+
+The last two layers are for review; `output.include_candidates: false` leaves them out.
+
+Next to the GeoPackage the run folder keeps what each node produced: `lines/` (ink mask, pieces, through-lines),
+`text/` (page variants, cached readings, labels), `agent/` (the agent's workspace, `decisions.json`,
+`transcript.jsonl`), `status.json`, `result.json`, and PNG previews.
+
+## State: where a run is
+
+A run is always in exactly one stage:
+
+`received` → `loading_image` → `preprocessing` → `extracting_text` → `extracting_lines` →
+`identifying_pipelines` → `packaging_results` → `completed` (or `failed`)
+
+Three ways to see it:
+
+- **`status.json`** in the run folder, rewritten when a node starts, reports progress, ends or fails. This is
+  the live view: stage, the nodes running now, tiles or agent steps done, timings, the error if one failed.
+  `lineage-trace status <run-id>` prints it.
+- **The graph state**: `current_stage(graph, cfg)` returns the stage and the next nodes from LangGraph's own
+  checkpoint; `state["stage"]` and `state["stages"]` hold the same after each step.
+- **Streaming**: `graph.stream(..., stream_mode=["updates", "custom"])` yields every finished node and the
+  progress inside the long ones.
+
+The state carries paths and small facts only (`src/lineage_trace/state.py`). Images, masks and vectors are files
+in the run folder. With a persistent checkpointer (`--checkpoints sqlite`, or your own) a run that stopped
+continues from the stage it was in: `graph.invoke(None, cfg)`, or the same `run` command again. The text stage
+also caches every tile's readings, so it never reads a tile twice.
+
+## The agent
+
+`identify_pipelines` runs a Claude agent (`claude-agent-sdk`) in the folder `<run>/agent/`. It gets:
+
+- tables of everything extracted (`lines.csv`, `junction_pieces.csv`, `text.csv`, `sheet.json`), overview pictures,
+  and your extra files in `inputs/`;
+- tools: `view_map` (look at any region, with the lines and their ids, the labels, its own selection, or the
+  bare scan), `find_lines`, `line_details`, `find_text`, `set_pipelines`, `remove_pipelines`,
+  `list_pipelines`, `finish`; plus read-only `Read`, `Glob`, `Grep` kept inside that folder;
+- two prompts: the fixed contract (`src/lineage_trace/agent/contract.md`: workspace, tools, rules, decision
+  format) as system prompt, and **your task prompt** (`prompts/pipeline_extraction.md`, setting
+  `agent.prompt_file`) followed by the run's `instructions` and file list.
+
+`prompts/pipeline_extraction.md` is a placeholder. Replace it with the real prompt; nothing else has to change.
+
+The agent selects, labels and joins lines by id. It never writes coordinates: all geometry in the result is the
+tracer's. Its decisions go to `agent/decisions.json` (format in `src/lineage_trace/agent/decisions.py`), which
+`package_results` checks again whoever wrote it. Lines of one pipeline whose ends are closer than
+`agent.join_max_gap_px` (40) are connected with a straight piece; at a T junction the branch is taken
+to the nearest point of the line it meets, and the two stay separate parts. `max_bridge_px` records the longest
+such connection.
+
+It has no shell, no web and no write access unless `agent.allow_python: true`, which adds a shell and should only
+be used inside a sandbox.
+
+## Checked against the research
+
+Run on the four research maps (1919 and 1924 Kentucky, 1953 and 1955 FPC), 18 Dec 2026:
+
+**Text** (quality mode): every label of the research runs is there, on every map. The research dropped numbers
+above the largest entry of each sheet's index table (and above 150 where there is none); this workflow has no
+such limit, so it keeps more:
+
+| Map | Tiles | Labels | of which numbers | Research run (with the limit) |
+|---|---|---|---|---|
+| 1919 | 36 | 324 | 92 | 315 / 83 |
+| 1924 | 32 | 581 | 178 | 529 / 126 |
+| 1953 | 41 | 972 | 586 | 953 / 567 |
+| 1955 | 63 | 989 | 580 | 975 / 566 |
+
+With the limit switched on for the comparison, labels and counts per kind were identical to the research on all
+four maps. What the limit had been removing: four pipeline labels `115` on the 1953 sheet (its limit was 114),
+years, scale-bar figures, the degrees of the 1924 graticule, the figures of the 1924 production table, and
+mis-readings. About half of the added numbers were read by one pass only; those are the doubtful ones
+(`votes` = 1, lower `conf`).
+
+**Lines**: given the research's text boxes, the tracer here returns exactly the research's pieces and
+through-lines on all four maps (5897 / 1823, 14483 / 4517, 13721 / 2168, 7160 / 2324).
+
+In this workflow the tracer gets its text boxes from the text stage instead (the research used a separate docTR
++ PP-OCRv5 pass). Which boxes to use was measured on the research's labelled crops, with the rule chosen on the
+dev crops and then checked on the held-back ones (F1 of the centre-line pieces at 4 px / 2 px):
+
+| Text boxes used to remove lettering | dev | held-back |
+|---|---|---|
+| Research: docTR + PP-OCRv5 pass | 91.5 / 89.4 | 92.4 / 90.2 |
+| Every reading of the text stage | 90.8 / 88.4 | 91.8 / 89.5 |
+| Kept labels only | 91.5 / 89.4 | 92.4 / 90.1 |
+| Kept labels + anything two OCR passes found | 91.8 / 89.7 | 92.4 / 90.1 |
+| **The same, with long lines of text cut up** (`lines.lettering_boxes: voted`, the default) | **91.7 / 89.6** | **92.5 / 90.2** |
+
+Every reading is too much: single, unconfirmed readings sit on linework (a dash or a bend of a stream read as a
+character) and cost about 5 points of completeness. The last row exists because PP-OCR boxes a whole line of text at once, and the tracer ignores
+boxes longer than 200 px (a long box is usually a pipeline mis-read as text). The crops do not show it, but the
+index of companies, legends and titles were being traced as thousands of short lines. A long box that holds at
+least 1.3 characters per letter height of its length is a line of text and is cut into shorter boxes; that
+removes the index lettering (1955: 8645 pieces without it, about 6850 with) at no cost on the crops.
+
+So line quality on the crops is level with the research. The counts per map differ from the research's because
+different lettering is removed:
+
+| Map | Pieces | Through-lines | Junction pieces |
+|---|---|---|---|
+| 1919 | 6021 | 1839 | 2695 |
+| 1924 | 14672 | 4478 | 4586 |
+| 1953 | 13102 | 2069 | 3592 |
+| 1955 | 6854 | 2227 | 2111 |
+
+The crops are seven 640 px windows, none in a really dense area, so differences of a few tenths mean nothing.
+In the dense Ohio-Pittsburgh area of the 1953 sheet the research's label-free coverage figure drops from 83 % to
+77 % with these boxes. In a picture of what is lost, almost all of it is digits (67, 44, 105 ...) that the
+research run had traced as lines and this one removes; a few short line stubs next to them are lost too.
+
+**Agent**: not run against the Claude API here (no credentials in the build environment). What was checked: the
+SDK starts with these options and stops at authentication; the tools answer through the SDK's tool server with
+text and pictures; a scripted stand-in for the agent drives the same tools through the whole graph in the tests.
+
+## Known limits
+
+- The tracer traces all linework: pipelines, rivers, roads, borders, frames. Picking the pipelines is the agent's
+  job, and its quality depends on the task prompt, which is still the placeholder.
+- Limits of the research methods carry over: joins through bands of touching lines are plausible, not verified;
+  packed thin lines on the 1953 sheet are joined wrongly in places; digits touching a line are still traced;
+  text recall is about 78 % for numbers and town names, lower for letter-spaced names.
+- One image is kept in memory per process (0.2-0.4 GB decoded; peak about 3.5-4 GB on the 1955 sheet). Run one
+  sheet per process.
+- The gazetteer and the number rules are for US maps.
+- There is no upper limit on label numbers, so a piece of linework mis-read as a number is kept as a label
+  (typically `votes` = 1 and `conf` around 0.7). Filter on `votes` and `conf` where that matters.
+
+## Layout
+
+```
+src/lineage_trace/
+  graph.py  state.py  status.py  settings.py  cli.py
+  nodes/        one module per node
+  lines/        ink mask, centre-lines, through-lines (research code)
+  text/         page variants, OCR passes, label objects, gazetteer (research code)
+  agent/        workspace, tools, decision file, SDK runner, contract.md
+  raster.py  vector.py
+QUICK-START.md                     how to run it on your own image
+prompts/pipeline_extraction.md     the agent's task prompt (placeholder)
+trace.example.yaml                 settings
+examples/research_maps.yaml        per-map inputs for the four research maps
+scripts/download_models.sh         OCR weights
+tests/                             pytest; the whole graph on a synthetic sheet, no weights needed
+groundtruth/                       (existing) stitching of the hand-traced natural gas lines
+```
+
+Tests: `uv run pytest`. With `TRACE_WEIGHTS_DIR` set, one more test runs the real OCR models.

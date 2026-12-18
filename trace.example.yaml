@@ -1,0 +1,35 @@
+# Settings of the trace workflow. Copy to trace.yaml and adjust; every key is optional.
+# Relative paths are taken from the folder of this file.
+
+work_dir: work                      # run folders go to <work_dir>/runs/<run-id>   (env: TRACE_WORK)
+weights_dir: weights                # OCR models: ppocr_big/, ppocrv5/, doctr/     (env: TRACE_WEIGHTS_DIR)
+                                    # the research weights work as they are: ../../lineage-tracing-models/weights
+
+text:
+  mode: quality                     # quality: ~8-10 min per map on 4 CPU cores | fast: ~1-1.5 min, clearly weaker
+  doctr: auto                       # extra docTR pass in quality mode: auto (sheets with <= 36 tiles) | on | off
+  strict: false                     # true: words only when they are gazetteer names / map words
+
+lines:
+  min_len_px: 15                    # shortest centre-line piece kept
+  lettering_boxes: voted            # text boxes used to remove lettering before tracing: voted (kept labels +
+                                    # anything two OCR passes found) | labels | all
+  state_borders:                    # polygon file of modern state borders (e.g. cb_2018_us_state_500k.shp);
+                                    # fills the attribute on_state_border. Empty: the attribute is false everywhere.
+  border_buffer_deg: 0.02
+
+agent:
+  mode: claude                      # claude: Claude Agent SDK | skip: no agent, the result holds candidates only
+  model:                            # empty: the SDK's default model
+  prompt_file: prompts/pipeline_extraction.md
+  max_turns: 300
+  max_budget_usd:                   # empty: no limit
+  effort:                           # low | medium | high | xhigh | max
+  allow_python: false               # true also gives the agent a shell: only inside a sandbox
+  join_max_gap_px: 40               # joined lines whose ends are closer than this are connected with a straight piece
+  max_message_mb: 512               # largest single message read back from the agent (the SDK's default of 1 MB is
+                                    # too small for a picture of a busy map region)
+
+output:
+  previews: true                    # PNG overviews next to the vectors
+  include_candidates: true          # all traced lines as layers of the result, for review

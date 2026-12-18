@@ -1,0 +1,17 @@
+# The four maps of the research phase and what each run can be given besides the image.
+# instructions: what the legend says, in words - handed to the agent.
+maps:
+  1919_NGO_G3951-H8-1919-J5_Projected.tif:
+    instructions: >
+      Kentucky Geological Survey oil and gas map, 1919, black and white photostat.
+  1924_NGO_G3951-H8-1924-J5_Projected.tif:
+    instructions: >
+      Kentucky Geological Survey oil and gas map, 1924. Gas in red, oil in green.
+  1953_NG_G3701_P4 1953_U5_modified.tif:
+    instructions: >
+      Federal Power Commission map of major natural gas pipelines, 1953. Numbers along the lines refer to the
+      index of operating companies at the bottom of the sheet.
+  1955_NG_G3701-P4-1955-U5_modified.tif:
+    instructions: >
+      Federal Power Commission map of major natural gas pipelines, 1955. Numbers along the lines refer to the
+      index of operating companies at the bottom of the sheet.
