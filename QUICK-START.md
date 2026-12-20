@@ -165,6 +165,7 @@ The defaults work. To change them, copy `trace.example.yaml` to `trace.yaml` and
 | `text.mode` | `fast` instead of `quality` |
 | `text.doctr` | `off` if you did not download `doctr/` |
 | `lines.state_borders` | A file of state borders, to mark lines that follow a border |
+| `prep.enabled` | `false` to skip the prep steps (about a minute per sheet); the lines then have no ink colour or map face |
 | `agent.model`, `agent.max_turns`, `agent.max_budget_usd` | Which model, and how far it may go |
 
 Run the commands from the repository folder, so that `trace.yaml`, `weights/` and `prompts/` are found.

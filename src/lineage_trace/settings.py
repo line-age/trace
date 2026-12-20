@@ -33,6 +33,12 @@ class LineSettings:
 
 
 @dataclass
+class PrepSettings:
+    enabled: bool = True           # the prompt kit's prep steps (ink, frame, colours, scales, tiles, map type) in
+                                   # preprocess_lines: map face and ink colour per line, the ink table for the agent
+
+
+@dataclass
 class AgentSettings:
     mode: str = "claude"           # claude: Claude Agent SDK | skip: no agent, the result holds the candidates only
     model: str | None = None       # None: the SDK's default model
@@ -59,6 +65,7 @@ class Settings:
     weights_dir: Path = Path("weights")
     text: TextSettings = field(default_factory=TextSettings)
     lines: LineSettings = field(default_factory=LineSettings)
+    prep: PrepSettings = field(default_factory=PrepSettings)
     agent: AgentSettings = field(default_factory=AgentSettings)
     output: OutputSettings = field(default_factory=OutputSettings)
 

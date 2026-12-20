@@ -11,9 +11,14 @@ Writes into lines/:
   lines.gpkg           layer `pieces`: one polyline per stretch between junctions
   through_lines.gpkg   layer `through_lines`: one polyline per drawn line as far as it could be followed
                        (line_id, length_px, length_km, color, color_name, on_state_border, n_pieces, n_junctions,
-                       n_bends, parallel_run, max_join_px); layer `junction_pieces`: centre-line no through-line accounts for
+                       n_bends, parallel_run, max_join_px, face_share, ink_id, ink_share); layer `junction_pieces`:
+                       centre-line no through-line accounts for
   through_lines.json   the same in pixel coordinates (for the agent and the result)
-  run.json, preview.png, preview_through_lines.png"""
+  run.json, preview.png, preview_through_lines.png
+
+From the prep steps (preprocess_lines, prep/): `face_share`, the share of the line inside the map face (03_frame), and
+`ink_id` / `ink_share`, the ink colour of 04_colours under most of the line and the share of the line it covers.
+Empty (face_share, ink_share) or 0 (ink_id) when the prep did not run."""
 from __future__ import annotations
 
 import json
@@ -25,6 +30,7 @@ import numpy as np
 from shapely.geometry import LineString
 
 from .. import lines as ic
+from .. import prep as prep_steps
 from .. import vector
 from ..raster import load_map
 from .preprocess_lines import load_mask
@@ -32,7 +38,8 @@ from .preprocess_lines import load_mask
 PIECE_COLUMNS = dict(piece_id="int64", length_px="float64", color="object", on_state_border="bool")
 LINE_COLUMNS = dict(line_id="int64", length_px="float64", length_km="float64", color="object", color_name="object",
                     on_state_border="bool", n_pieces="int64", n_junctions="int64", n_bends="int64",
-                    parallel_run="bool", max_join_px="float64")
+                    parallel_run="bool", max_join_px="float64", face_share="float64", ink_id="int64",
+                    ink_share="float64")
 JUNCTION_COLUMNS = dict(junction_piece_id="int64", length_px="float64")
 
 
@@ -130,8 +137,8 @@ def run(state: dict, settings) -> dict:
     trecs, tgeoms, _ = table(through, [dict(line_id=i, n_pieces=int(x["n_arms"]), n_junctions=int(x["n_hubs"]),
                                             n_bends=int(x["n_bends"]), parallel_run=bool(x["parallel"]),
                                             max_join_px=round(float(x["max_join_px"]), 1)) for i, x in enumerate(st)])
-    for r, g in zip(trecs, tgeoms):
-        r.update(length_km=round(vector.length_km(g, m.crs), 3), color_name=colour_name(r["color"]))
+    for r, g, a in zip(trecs, tgeoms, prep_steps.line_attributes(state.get("prep"), through)):
+        r.update(length_km=round(vector.length_km(g, m.crs), 3), color_name=colour_name(r["color"]), **a)
     junction = [LineString(p + 0.5) for p in t["remnants"]]
     jrecs = [dict(junction_piece_id=i, length_px=round(float(l.length), 1)) for i, l in enumerate(junction)]
     jgeoms = [vector.pix2geo(l, m.transform) for l in junction]

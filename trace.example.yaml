@@ -18,6 +18,10 @@ lines:
                                     # fills the attribute on_state_border. Empty: the attribute is false everywhere.
   border_buffer_deg: 0.02
 
+prep:
+  enabled: true                     # the prompt kit's prep steps in preprocess_lines (prep/<NN_step>/): map face
+                                    # and ink colour per line, the table of inks for the agent. false: skip them
+
 agent:
   mode: claude                      # claude: Claude Agent SDK | skip: no agent, the result holds candidates only
   model:                            # empty: the SDK's default model

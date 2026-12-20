@@ -19,7 +19,7 @@ georeferenced map image and writes the oil and gas pipelines on it as a GeoPacka
 ```mermaid
 graph LR
   S([image]) --> L[load_image]
-  L --> PL[preprocess_lines]
+  L --> PL[preprocess_lines<br/>+ prep steps]
   L --> PT[preprocess_text]
   PT --> ET[extract_text]
   PL --> EL[extract_lines]
@@ -32,17 +32,19 @@ graph LR
 | Node | Stage | What it does | Method |
 |---|---|---|---|
 | `load_image` | `loading_image` | Reads the image, refuses it if it is not georeferenced 8-bit RGB, masks the scan collar, measures the sheet (printing screens, line width, share of coloured ink) | |
-| `preprocess_lines` | `preprocessing` | Ink mask of the whole sheet: which pixels are drawn linework | `ink_lines_v3` / `v2`, no weights |
+| `preprocess_lines` | `preprocessing` | Ink mask of the whole sheet: which pixels are drawn linework. Then the prep steps of the prompt kit measure the sheet: paper and ink, map face, ink colours, stroke widths and dashes, tile grid, role of each colour (`prep/`) | `ink_lines_v3` / `v2`, no weights; prep: the kit's v2h5 steps |
 | `preprocess_text` | `preprocessing` | Tiles the sheet and makes the page variants the OCR reads (lines painted out, black ink only, colour layers); picks the OCR passes for this kind of sheet | |
 | `extract_text` | `extracting_text` | Runs the text models, turns their readings into labels (voting, gazetteer, number rules) | PP-OCRv6 medium + small, docTR on small sheets |
-| `extract_lines` | `extracting_lines` | Removes lettering from the ink mask with the text boxes, traces centre-lines, joins them across junctions into through-lines | `ink_centerline`, no weights |
+| `extract_lines` | `extracting_lines` | Removes lettering from the ink mask with the text boxes, traces centre-lines, joins them across junctions into through-lines; gives each line its ink colour and its share inside the map face, from the prep | `ink_centerline`, no weights |
 | `identify_pipelines` | `identifying_pipelines` | An agent decides which lines are pipelines, labels and joins them | Claude Agent SDK |
 | `package_results` | `packaging_results` | Checks the agent's decisions and writes the GeoPackage | |
 
 The two preprocessing nodes run side by side, because lines and text need different preprocessing and share
 none of it. The two extraction nodes do not: the line tracer removes lettering with the boxes the text stage
 finds, so `extract_lines` waits for `extract_text`. Lines take 15-30 s per map, text 8-10 minutes, so nothing is
-lost by that.
+lost by that. The prep steps in `preprocess_lines` do add to the run: `extract_text` starts when both
+preprocessing nodes are done, and the prep takes 30-100 s on the four research maps (`preprocess_lines` 32-105 s
+with it, against 7.5 s without it on the 1955 sheet).
 
 The line and text methods are the final ones of the research phase (`lineage-tracing-models`: `ink_centerline`,
 and the whole-map text runner in quality mode), with their code copied unchanged. See "Checked against the
@@ -103,7 +105,7 @@ state["result"]["gpkg"]
 |---|---|---|
 | `pipelines` | MultiLineString | One feature per pipeline: `pipeline_id`, `commodity`, `status`, `operator`, `label`, `confidence`, `evidence`, `attributes` (JSON), `length_km`, `n_lines`, `n_parts`, `max_bridge_px`, `source_line_ids` (JSON), `map_id` |
 | `text` | Polygon | One feature per label read on the map: `text`, `kind` (number, place, county, state, known, word, other), `conf`, `votes`, `ocr_text`, `angle_deg`, `height_px`, `lon`, `lat` |
-| `candidate_lines` | LineString | Every traced through-line with its attributes (`color`, `on_state_border`, `n_junctions`, `n_bends`, `parallel_run`, `max_join_px`, ...) and the `pipeline_id` it went to, if any |
+| `candidate_lines` | LineString | Every traced through-line with its attributes (`color`, `ink_id`, `ink_share`, `face_share`, `on_state_border`, `n_junctions`, `n_bends`, `parallel_run`, `max_join_px`, ...) and the `pipeline_id` it went to, if any |
 | `junction_pieces` | LineString | Centre-line inside junctions that no through-line accounts for |
 
 Text is a layer of the same GeoPackage, as polygons: the box keeps the position, size and angle of the
@@ -112,9 +114,34 @@ same table is also written as `text/text.csv`.
 
 The last two layers are for review; `output.include_candidates: false` leaves them out.
 
-Next to the GeoPackage the run folder keeps what each node produced: `lines/` (ink mask, pieces, through-lines),
+Next to the GeoPackage the run folder keeps what each node produced: `prep/` (the prep steps, see below), `lines/`
+(ink mask, pieces, through-lines),
 `text/` (page variants, cached readings, labels), `agent/` (the agent's workspace, `decisions.json`,
 `transcript.jsonl`), `status.json`, `result.json`, and PNG previews.
+
+## Prep: measurements of the sheet
+
+`preprocess_lines` also runs the preparation steps of the prompt kit (v2h5, `src/lineage_trace/prep/`; settings
+`prep.enabled`). They measure the sheet before anything is decided about it, with no fixed values that fit one
+sheet only, and write `<run>/prep/<NN_step>/` with the kit's folder and file names and a `step.json` per step
+(each parameter tagged with where its value comes from):
+
+| Step | What it measures | Main outputs |
+|---|---|---|
+| `01_inputs` | size, CRS, warp fill | `inputs.json`, `fill.npz` |
+| `02_ink` | paper colour, global and local; ink = colour distance to the local paper above the paper's own noise | `ink.npz`, `strength.npy`, `paper_small.npz` |
+| `03_frame` | neat line, its band, the map face; no closed frame = whole scanned area | `face.npz`, `layout.json`, `overview_layout.jpg` |
+| `04_colours` | ink colours from histogram modes in Lab with a valley test; per colour: isolated share, drop below paper, touching colours | `labels.npy`, `clusters.json`, `palette.png`, `colour_<k>_sample.jpg` |
+| `05_scales` | per colour: stroke widths, letter height, dash length and gap | `profile.json` |
+| `06_tiles` | overview and the 1024 px tile grid (no tile images: the agent uses `view_map`) | `overview_grid.jpg`, `crops.csv` |
+| `08_type` | role of each colour (line, light, area, edge, speckle, not ink), centre-line length per line ink | `map_type.json`, `lines_<ids>.jpg` |
+
+What the rest of the workflow takes from them: per through-line `ink_id` (the colour of `04_colours` under most of
+it), `ink_share` and `face_share` (`extract_lines`; filters of `find_lines`), and the table of inks and the map
+face in the agent's `sheet.json`. If a step fails, the steps after it are skipped with a warning and the lines go
+without those attributes. `prep/log.md` has every step's log.
+
+The tracer keeps its own ink mask: the prep's ink mask is used only by the prep steps.
 
 ## State: where a run is
 
@@ -235,6 +262,11 @@ text and pictures; a scripted stand-in for the agent drives the same tools throu
 - One image is kept in memory per process (0.2-0.4 GB decoded; peak about 3.5-4 GB on the 1955 sheet). Run one
   sheet per process.
 - The gazetteer and the number rules are for US maps.
+- The map face (prep step `03_frame`) assumes a printed neat line. On a sheet without one, long lines that cross
+  and close a loop round a fifth or more of the sheet are taken for the frame, the face is the inside of that loop,
+  and the lines are then outside it (and the ink colours are measured only inside it). `tests/test_prep.py` shows
+  the case. All four research maps have a neat line. Panels (legend, index) are not detected: the 1955 company
+  index ends up outside the face, the 1953 one inside it.
 - There is no upper limit on label numbers, so a piece of linework mis-read as a number is kept as a label
   (typically `votes` = 1 and `conf` around 0.7). Filter on `votes` and `conf` where that matters.
 
@@ -246,6 +278,7 @@ src/lineage_trace/
   nodes/        one module per node
   lines/        ink mask, centre-lines, through-lines (research code)
   text/         page variants, OCR passes, label objects, gazetteer (research code)
+  prep/         the prompt kit's prep steps: ink, frame, colours, scales, tiles, map type
   agent/        workspace, tools, decision file, SDK runner, contract.md
   raster.py  vector.py
 QUICK-START.md                     how to run it on your own image

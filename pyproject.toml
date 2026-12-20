@@ -23,6 +23,7 @@ dependencies = [
     "pyproj>=3.4",
     "pandas",
     "scipy",
+    "pillow",                  # prep steps (prompt kit): check images
     # line tracer
     "scikit-image>=0.22",
     "skan>=0.11",

@@ -146,8 +146,8 @@ class ToolBox:
 
     # ------------------------------------------------------------------ querying
     def find_lines(self, x0=None, y0=None, x1=None, y1=None, near_x=None, near_y=None, radius_px=None, min_length_px=0,
-                   max_length_px=None, color_name=None, on_state_border=None, in_pipeline=None, sort="length",
-                   limit=100) -> str:
+                   max_length_px=None, color_name=None, ink_id=None, min_face_share=None, on_state_border=None,
+                   in_pipeline=None, sort="length", limit=100) -> str:
         """table of through-lines that match"""
         if near_x is not None and near_y is not None:
             r = float(radius_px or 80)
@@ -159,12 +159,17 @@ class ToolBox:
             ids, dist = self._in(self.tree, *self._region(x0, y0, x1, y1)), None
         owner = self.store.owner()
         names = {c.strip().lower() for c in color_name.split(",")} if color_name else None
+        inks = {int(v) for v in str(ink_id).split(",") if v.strip()} if ink_id not in (None, "") else None
         rows = []
         for i in ids:
             l = self.lines[i]
             if l["length_px"] < (min_length_px or 0) or (max_length_px and l["length_px"] > max_length_px):
                 continue
             if names and l["color_name"] not in names:
+                continue
+            if inks is not None and l.get("ink_id", 0) not in inks:
+                continue
+            if min_face_share is not None and (l.get("face_share") is None or l["face_share"] < float(min_face_share)):
                 continue
             if on_state_border is not None and bool(l["on_state_border"]) != bool(on_state_border):
                 continue
@@ -178,12 +183,14 @@ class ToolBox:
         else:
             rows.sort(key=lambda i: -self.lines[i]["length_px"])
         total, rows = len(rows), rows[:max(1, int(limit))]
-        out = ["line_id,length_px,length_km,color,color_name,on_state_border,n_junctions,n_bends,parallel_run,max_join_px,"
+        out = ["line_id,length_px,length_km,color,color_name,ink_id,ink_share,face_share,on_state_border,n_junctions,"
+               "n_bends,parallel_run,max_join_px,"
                "x_start,y_start,x_end,y_end,pipeline_id" + (",distance_px" if dist is not None else "")]
         for i in rows:
             l, xy = self.lines[i], self.lines[i]["xy"]
             out.append(",".join(str(v) for v in [
-                i, l["length_px"], l["length_km"], l["color"], l["color_name"], int(l["on_state_border"]), l["n_junctions"],
+                i, l["length_px"], l["length_km"], l["color"], l["color_name"], l.get("ink_id", 0), _v(l.get("ink_share")),
+                _v(l.get("face_share")), int(l["on_state_border"]), l["n_junctions"],
                 l["n_bends"], int(l["parallel_run"]), l["max_join_px"], round(xy[0][0]), round(xy[0][1]), round(xy[-1][0]),
                 round(xy[-1][1]), owner.get(i, "")] + ([round(dist[i], 1)] if dist is not None else [])))
         head = f"{total} lines match" + (f", the first {len(rows)} shown (sort={sort})" if total > len(rows) else "")
@@ -203,6 +210,7 @@ class ToolBox:
             sample = xy[::step] if (len(xy) - 1) % step == 0 else np.vstack([xy[::step], xy[-1:]])
             path = " ".join(f"({round(x)},{round(y)})" for x, y in sample)
             out.append(f"line {i}: {l['length_px']} px = {l['length_km']} km, colour {l['color']} ({l['color_name']}), "
+                       f"ink_id={l.get('ink_id', 0)} (ink_share={_v(l.get('ink_share'))}), face_share={_v(l.get('face_share'))}, "
                        f"on_state_border={bool(l['on_state_border'])}, n_pieces={l['n_pieces']}, n_junctions={l['n_junctions']}, "
                        f"n_bends={l['n_bends']}, parallel_run={bool(l['parallel_run'])}, max_join_px={l['max_join_px']}, "
                        f"pipeline={owner.get(i, '-')}\n  path: {path}")
@@ -264,6 +272,11 @@ class ToolBox:
         return f"finished with {len(self.store.data['pipelines'])} pipelines. Nothing more to do."
 
 
+def _v(x):
+    """a value for a table cell: empty when unknown"""
+    return "" if x is None or (isinstance(x, float) and x != x) else x
+
+
 # ---------------------------------------------------------------------- Claude Agent SDK wrapping
 _NUM = {"type": "number"}
 _REGION = {"x0": _NUM, "y0": _NUM, "x1": _NUM, "y1": _NUM}
@@ -316,9 +329,12 @@ def sdk_server(tb: ToolBox, name: str = "trace"):
              {"type": "object", "properties": {**_REGION, "overlay": {"type": "string", "enum": list(OVERLAYS)}}})(guarded(_view)),
         tool("find_lines", "Table of through-lines: inside a region (x0, y0, x1, y1), or within radius_px of a point "
              "(near_x, near_y). Filters: min_length_px, max_length_px, color_name (comma-separated: black, grey, pale, red, "
-             "orange, brown, yellow, green, blue, purple), on_state_border, in_pipeline. sort: length | distance | id.",
+             "orange, brown, yellow, green, blue, purple), ink_id (comma-separated ids of the inks in sheet.json), "
+             "min_face_share (0-1: share of the line inside the map face), on_state_border, in_pipeline. "
+             "sort: length | distance | id.",
              {"type": "object", "properties": {**_REGION, "near_x": _NUM, "near_y": _NUM, "radius_px": _NUM,
                                                "min_length_px": _NUM, "max_length_px": _NUM, "color_name": {"type": "string"},
+                                               "ink_id": {"type": "string"}, "min_face_share": _NUM,
                                                "on_state_border": {"type": "boolean"}, "in_pipeline": {"type": "boolean"},
                                                "sort": {"type": "string", "enum": ["length", "distance", "id"]},
                                                "limit": {"type": "integer"}}})(guarded(lambda a: text(tb.find_lines(**a)))),

@@ -57,6 +57,7 @@ class TraceState(TypedDict, total=False):
     image: dict[str, Any]          # load_image: map_id, width, height, crs, transform, km_per_px, valid_share
     sheet: dict[str, Any]          # load_image: printing_screens, line_width_px, colour_share
     line_prep: dict[str, Any]      # preprocess_lines: ink mask file, scale, max_width
+    prep: dict[str, Any]           # preprocess_lines: the kit's prep steps (prep/<NN_step>/): files, steps done, error
     text_prep: dict[str, Any]      # preprocess_text: profile, pass specs, tiles, page-variant files
     text: dict[str, Any]           # extract_text: label objects, raw boxes, counts
     lines: dict[str, Any]          # extract_lines: pieces, through-lines, junction pieces, counts

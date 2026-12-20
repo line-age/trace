@@ -11,9 +11,15 @@ and join the lines that are one pipeline. The task itself is in the first messag
 
 ## Your working folder (the current folder)
 
-- `sheet.json`: facts about the sheet, counts, total line length per colour.
+- `sheet.json`: facts about the sheet, counts, total line length per colour, and two measurements of the sheet:
+  `inks`, the ink colours found on the sheet (numbered by size), each with its colour, its role (line, light,
+  area, edge, speckle, not_ink: measured, not judged), stroke widths, letter height, and dash length and gap where
+  dashes were found; `map_face`, the area inside the neat line (its box in pixels). Either may be missing.
 - `lines.csv`: every through-line: `line_id`, length, median colour under the line (`color` hex, `color_name` a
-  rough word for it), `on_state_border` (it follows a modern state border or coast: usually not a pipeline),
+  rough word for it), `ink_id` (the ink of `sheet.json` under most of the line, 0 if none) and `ink_share` (the
+  share of the line on that ink), `face_share` (the share of the line inside the map face: lines with little of
+  it are the frame, the margin or the lettering outside the map), `on_state_border` (it follows a modern state
+  border or coast: usually not a pipeline),
   `n_junctions`, `n_bends`, `parallel_run`, `max_join_px` (how much of the line the tracer inferred across
   junctions: high values deserve a look), bounding box, start and end point.
 - `junction_pieces.csv`: short centre-line pieces inside junctions that no through-line accounts for.
