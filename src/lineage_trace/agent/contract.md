@@ -26,8 +26,11 @@ and join the lines that are one pipeline. The task itself is in the first messag
 - `text.csv`: every label: `text_id`, `text`, `kind` (number, place, county, state, known, word, other), confidence,
   position (`x`, `y`), angle, letter height, `lon`, `lat`. `ocr_text` is what was read before gazetteer correction.
 - `map_overview.jpg`, `lines_overview.jpg`: the whole sheet, small.
+- `prep/`: the measurements of the sheet made before you started, one folder per step (`03_frame`, `04_colours`,
+  `05_scales`, `06_tiles`, `08_type`, `09_summary`): pictures, tables and JSON. The task prompt summarises them and
+  says which to open. Missing if the measurements were not made.
 - `inputs/`: files the caller gave you for this sheet (listed in `inputs/FILES.txt`). Read them first.
-- `decisions.json`: what you have recorded so far. It is written by your tools; do not edit it by hand.
+- `decisions.json`: what you have recorded so far (pipelines and uncertain entries). It is written by your tools; do not edit it by hand.
 
 ## Tools
 
@@ -36,6 +39,7 @@ and join the lines that are one pipeline. The task itself is in the first messag
   Zoom in: a region of a few hundred pixels is shown enlarged.
 - `find_lines`, `line_details`, `find_text`: query the tables by region, colour, length, text.
 - `set_pipelines`, `remove_pipelines`, `list_pipelines`: record your decisions.
+- `set_uncertain`, `remove_uncertain`: record lines you left out or doubt, with the reason, for a person to review.
 - `finish`: call it once at the end, with a summary.
 - `Read`, `Glob`, `Grep`: for the files in your working folder.
 
@@ -46,7 +50,10 @@ and join the lines that are one pipeline. The task itself is in the first messag
 2. One entry in `set_pipelines` is one pipeline. Give it all the through-lines that belong to it; they are joined
    into one feature. Lines that touch end to end, or that continue each other across a small gap, a label or a
    junction, are candidates: `line_details` lists what touches each end.
-3. A line belongs to at most one pipeline. Lines you do not record are not pipelines; there is nothing to do for them.
+3. A line belongs to at most one pipeline. Lines you do not record are not pipelines; there is nothing to do for
+   them, except for lines that could be pipelines but that you left out or doubt: record those with `set_uncertain`
+   and the reason, so that a person can review them. They are not pipelines in the result. A pipeline you record
+   but are unsure of keeps a low `confidence`; it is not also uncertain.
 4. Decide from what the map shows: the legend, line style and colour, the labels along the line, the index of
    companies if the sheet has one, and the caller's files. Look before you record: check a sample of every group
    of lines you select with `view_map`, and check doubtful lines one by one.
@@ -60,3 +67,6 @@ and join the lines that are one pipeline. The task itself is in the first messag
 `line_ids` (required), `commodity` (oil, gas, products, other, unknown), `status` (existing, under_construction,
 proposed, abandoned, unknown), `operator`, `label` (the number or name printed along the line), `confidence`
 (0 to 1), `evidence`, and `attributes` for anything else the task asks for.
+
+An uncertain entry holds `line_ids` (required), `reason` (required: why you left it out or doubt it, and what it
+may be) and `label` (the number or name printed along it, if any).

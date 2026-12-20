@@ -11,7 +11,7 @@ import operator
 from typing import Annotated, Any, TypedDict
 
 # the stages in order; a run is always in exactly one of them
-STAGES = ["received", "loading_image", "preprocessing", "extracting_text", "extracting_lines",
+STAGES = ["received", "loading_image", "preprocessing", "extracting_text", "extracting_lines", "building_prompt",
           "identifying_pipelines", "packaging_results", "completed"]
 FAILED = "failed"
 
@@ -22,6 +22,7 @@ NODE_STAGE = {
     "preprocess_text": "preprocessing",
     "extract_text": "extracting_text",
     "extract_lines": "extracting_lines",
+    "build_prompt": "building_prompt",
     "identify_pipelines": "identifying_pipelines",
     "package_results": "packaging_results",
 }
@@ -61,5 +62,6 @@ class TraceState(TypedDict, total=False):
     text_prep: dict[str, Any]      # preprocess_text: profile, pass specs, tiles, page-variant files
     text: dict[str, Any]           # extract_text: label objects, raw boxes, counts
     lines: dict[str, Any]          # extract_lines: pieces, through-lines, junction pieces, counts
+    prompt: dict[str, Any]         # build_prompt: the agent's folder, the filled task prompt, the prep summary
     agent: dict[str, Any]          # identify_pipelines: decision file, counts, cost
     result: dict[str, Any]         # package_results: the GeoPackage, its layers, counts

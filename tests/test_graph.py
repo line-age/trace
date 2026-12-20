@@ -15,7 +15,7 @@ from lineage_trace.state import STAGES
 def scripted_agent(ws, tb, system_prompt, user_prompt, settings, on_step):
     """stands in for the Claude Agent SDK call: uses the same tool box an agent would"""
     assert "Geometry comes from the tracer only" in system_prompt and "Find the pipelines." in user_prompt
-    assert "red is gas" in user_prompt and "inputs/legend.txt" in user_prompt
+    assert "red is gas" in user_prompt and "inputs/legend.txt" in user_prompt and "the person who started" in user_prompt
     assert (Path(ws) / "inputs" / "legend.txt").read_text() == "red = gas"
     jpg, caption = tb.view_map(overlay="lines")
     assert cv2.imdecode(np.frombuffer(jpg, np.uint8), 1) is not None and "through-lines" in caption
@@ -28,8 +28,13 @@ def scripted_agent(ws, tb, system_prompt, user_prompt, settings, on_step):
                                  evidence="red solid line", attributes=dict(diameter_in=24)),
                             dict(line_ids=[black[0], 9999], commodity="oil")])
     assert "recorded 2" in out and "9999 does not exist" in out
+    spare = [i for i in range(len(tb.lines)) if i not in red + [black[0]]]
+    out = tb.set_uncertain([dict(line_ids=spare[:1], reason="thin black line, not in the legend - for user review"),
+                            dict(line_ids=red[:1], reason="clashes with a pipeline")])
+    assert "recorded 1 uncertain" in out and "belongs to pipeline" in out
     jpg, caption = tb.view_map(0, 300, 900, 700, overlay="pipelines")
-    assert "pipelines here" in caption
+    assert "pipelines here" in caption and "uncertain lines orange" in caption
+    assert "1 uncertain entries recorded" in tb.list_pipelines()
     on_step(5, 2)
     tb.finish("two pipelines; the rest is not pipeline")
     return dict(subtype="success", is_error=False, turns=3, tool_calls=5, cost_usd=0.0, final_message="done")
@@ -50,14 +55,14 @@ def test_whole_graph(sheet, settings, no_models, tmp_path):
             seen.append(current_stage(graph, cfg)["stage"])
     # the two preprocessing nodes run in the same step, after loading and before any extraction
     assert order[0] == "load_image" and set(order[1:3]) == {"preprocess_lines", "preprocess_text"}
-    assert order[3:] == ["extract_text", "extract_lines", "identify_pipelines", "package_results"]
+    assert order[3:] == ["extract_text", "extract_lines", "build_prompt", "identify_pipelines", "package_results"]
     assert [STAGES.index(s) for s in seen] == sorted(STAGES.index(s) for s in seen) and seen[-1] == "completed"
 
     final = graph.get_state(cfg).values
     assert final["stage"] == "completed" and set(final["stages"]) == set(order)
     assert all(v["status"] == "completed" for v in final["stages"].values())
     status = read_status(inp["run_dir"])
-    assert status["stage"] == "completed" and status["running"] == [] and len(status["nodes"]) == 7
+    assert status["stage"] == "completed" and status["running"] == [] and len(status["nodes"]) == 8
     assert status["nodes"]["identify_pipelines"]["progress"]["done"] == 5
 
     assert final["image"]["crs"] == "EPSG:4326" and final["sheet"]["printing_screens"] is False
@@ -80,6 +85,9 @@ def test_whole_graph(sheet, settings, no_models, tmp_path):
     cand = gpd.read_file(gpkg, layer="candidate_lines")
     assert len(cand) == final["lines"]["n_through_lines"] and cand.pipeline_id.notna().sum() == len(json.loads(gas.source_line_ids)) + 1
     assert Path(final["agent"]["decisions"]).exists() and final["agent"]["finish_called"] is True
+    unc = gpd.read_file(gpkg, layer="uncertain")
+    assert len(unc) == 1 and unc.reason.iloc[0].endswith("for user review") and final["result"]["n_uncertain"] == 1
+    assert cand.uncertain_id.notna().sum() == 1
 
 
 def test_agent_skipped_gives_candidates_only(sheet, settings, no_models):
@@ -90,6 +98,8 @@ def test_agent_skipped_gives_candidates_only(sheet, settings, no_models):
     assert final["stage"] == "completed" and final["agent"]["mode"] == "skip"
     assert final["result"]["layers"]["pipelines"] == 0 and final["result"]["layers"]["candidate_lines"] >= 4
     assert len(gpd.read_file(final["result"]["gpkg"], layer="pipelines")) == 0
+    assert final["result"]["layers"]["uncertain"] == 0
+    assert Path(final["prompt"]["task"]).is_file()           # the prompt is built even when no agent runs
 
 
 def test_failure_is_visible_and_the_run_continues_from_the_failed_stage(sheet, settings, no_models):

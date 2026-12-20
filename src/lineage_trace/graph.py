@@ -2,11 +2,14 @@
 
     START -> load_image -+-> preprocess_lines ----------------------+
                          |                                           v
-                         +-> preprocess_text -> extract_text -> extract_lines -> identify_pipelines -> package_results -> END
+                         +-> preprocess_text -> extract_text -> extract_lines -> build_prompt -> identify_pipelines
+                                                                                                       |
+                                                                                    END <- package_results
 
 The two preprocessing nodes run side by side: lines and text need different preprocessing (an ink mask of the whole
 sheet for lines; tiled page variants for the OCR). The line tracer removes lettering with the boxes the text stage
-finds, so `extract_lines` starts when both `preprocess_lines` and `extract_text` are done.
+finds, so `extract_lines` starts when both `preprocess_lines` and `extract_text` are done. `build_prompt` fills the
+agent's task prompt with what was measured; `identify_pipelines` is the one node that calls the model.
 
     from lineage_trace import Settings, build_graph, start_input, current_stage
     settings = Settings.load("trace.yaml")
@@ -29,8 +32,8 @@ from pathlib import Path
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from .nodes import (extract_lines, extract_text, identify_pipelines, load_image, package_results, preprocess_lines,
-                    preprocess_text)
+from .nodes import (build_prompt, extract_lines, extract_text, identify_pipelines, load_image, package_results,
+                    preprocess_lines, preprocess_text)
 from .raster import map_id
 from .settings import Settings
 from .state import NODE_STAGE, STAGES, TraceState
@@ -49,6 +52,7 @@ def build_graph(settings: Settings, checkpointer=None, agent_runner=None):
     g.add_node("preprocess_text", node("preprocess_text", preprocess_text))
     g.add_node("extract_text", node("extract_text", extract_text))
     g.add_node("extract_lines", node("extract_lines", extract_lines))
+    g.add_node("build_prompt", node("build_prompt", build_prompt))
     g.add_node("identify_pipelines", node("identify_pipelines", identify_pipelines, runner=agent_runner))
     g.add_node("package_results", node("package_results", package_results))
 
@@ -57,7 +61,8 @@ def build_graph(settings: Settings, checkpointer=None, agent_runner=None):
     g.add_edge("load_image", "preprocess_text")
     g.add_edge("preprocess_text", "extract_text")
     g.add_edge(["preprocess_lines", "extract_text"], "extract_lines")      # waits for both
-    g.add_edge("extract_lines", "identify_pipelines")
+    g.add_edge("extract_lines", "build_prompt")
+    g.add_edge("build_prompt", "identify_pipelines")
     g.add_edge("identify_pipelines", "package_results")
     g.add_edge("package_results", END)
     return g.compile(checkpointer=checkpointer if checkpointer is not None else InMemorySaver())

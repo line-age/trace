@@ -24,7 +24,8 @@ graph LR
   PT --> ET[extract_text]
   PL --> EL[extract_lines]
   ET --> EL
-  EL --> A[identify_pipelines<br/>Claude agent]
+  EL --> B[build_prompt]
+  B --> A[identify_pipelines<br/>Claude agent]
   A --> P[package_results]
   P --> G([pipelines.gpkg])
 ```
@@ -36,7 +37,8 @@ graph LR
 | `preprocess_text` | `preprocessing` | Tiles the sheet and makes the page variants the OCR reads (lines painted out, black ink only, colour layers); picks the OCR passes for this kind of sheet | |
 | `extract_text` | `extracting_text` | Runs the text models, turns their readings into labels (voting, gazetteer, number rules) | PP-OCRv6 medium + small, docTR on small sheets |
 | `extract_lines` | `extracting_lines` | Removes lettering from the ink mask with the text boxes, traces centre-lines, joins them across junctions into through-lines; gives each line its ink colour and its share inside the map face, from the prep | `ink_centerline`, no weights |
-| `identify_pipelines` | `identifying_pipelines` | An agent decides which lines are pipelines, labels and joins them | Claude Agent SDK |
+| `build_prompt` | `building_prompt` | Writes the prep summary (`prep/09_summary/`), the agent's folder, and its task prompt filled with this sheet's measurements and the run's instructions (`agent/prompt_task.md`) | the kit's step 09; plain placeholder filling |
+| `identify_pipelines` | `identifying_pipelines` | An agent decides which lines are pipelines, labels and joins them, and lists the lines it left out or doubts | Claude Agent SDK |
 | `package_results` | `packaging_results` | Checks the agent's decisions and writes the GeoPackage | |
 
 The two preprocessing nodes run side by side, because lines and text need different preprocessing and share
@@ -104,8 +106,9 @@ state["result"]["gpkg"]
 | Layer | Geometry | Content |
 |---|---|---|
 | `pipelines` | MultiLineString | One feature per pipeline: `pipeline_id`, `commodity`, `status`, `operator`, `label`, `confidence`, `evidence`, `attributes` (JSON), `length_km`, `n_lines`, `n_parts`, `max_bridge_px`, `source_line_ids` (JSON), `map_id` |
+| `uncertain` | MultiLineString | Lines the agent left out or doubted, for a person to review: `uncertain_id`, `reason`, `label`, `length_km`, `n_lines`, `n_parts`, `source_line_ids` (JSON), `map_id` |
 | `text` | Polygon | One feature per label read on the map: `text`, `kind` (number, place, county, state, known, word, other), `conf`, `votes`, `ocr_text`, `angle_deg`, `height_px`, `lon`, `lat` |
-| `candidate_lines` | LineString | Every traced through-line with its attributes (`color`, `ink_id`, `ink_share`, `face_share`, `on_state_border`, `n_junctions`, `n_bends`, `parallel_run`, `max_join_px`, ...) and the `pipeline_id` it went to, if any |
+| `candidate_lines` | LineString | Every traced through-line with its attributes (`color`, `ink_id`, `ink_share`, `face_share`, `on_state_border`, `n_junctions`, `n_bends`, `parallel_run`, `max_join_px`, ...), the `pipeline_id` it went to and the `uncertain_id` it is in, if any |
 | `junction_pieces` | LineString | Centre-line inside junctions that no through-line accounts for |
 
 Text is a layer of the same GeoPackage, as polygons: the box keeps the position, size and angle of the
@@ -116,8 +119,8 @@ The last two layers are for review; `output.include_candidates: false` leaves th
 
 Next to the GeoPackage the run folder keeps what each node produced: `prep/` (the prep steps, see below), `lines/`
 (ink mask, pieces, through-lines),
-`text/` (page variants, cached readings, labels), `agent/` (the agent's workspace, `decisions.json`,
-`transcript.jsonl`), `status.json`, `result.json`, and PNG previews.
+`text/` (page variants, cached readings, labels), `agent/` (the agent's workspace, `prompt_task.md`,
+`decisions.json`, `transcript.jsonl`), `status.json`, `result.json`, and PNG previews.
 
 ## Prep: measurements of the sheet
 
@@ -135,10 +138,12 @@ sheet only, and write `<run>/prep/<NN_step>/` with the kit's folder and file nam
 | `05_scales` | per colour: stroke widths, letter height, dash length and gap | `profile.json` |
 | `06_tiles` | overview and the 1024 px tile grid (no tile images: the agent uses `view_map`) | `overview_grid.jpg`, `crops.csv` |
 | `08_type` | role of each colour (line, light, area, edge, speckle, not ink), centre-line length per line ink | `map_type.json`, `lines_<ids>.jpg` |
+| `09_summary` | one page of the above for the agent's prompt, with a map of the tiles that hold map, little ink or margin (written by `build_prompt`) | `summary.md` |
 
 What the rest of the workflow takes from them: per through-line `ink_id` (the colour of `04_colours` under most of
 it), `ink_share` and `face_share` (`extract_lines`; filters of `find_lines`), and the table of inks and the map
-face in the agent's `sheet.json`. If a step fails, the steps after it are skipped with a warning and the lines go
+face in the agent's `sheet.json`; the summary (09) in the agent's task prompt, and the pictures, tables and JSON
+(no masks) in `agent/prep/`, where the agent can open them. If a step fails, the steps after it are skipped with a warning and the lines go
 without those attributes. `prep/log.md` has every step's log.
 
 The tracer keeps its own ink mask: the prep's ink mask is used only by the prep steps.
@@ -147,7 +152,7 @@ The tracer keeps its own ink mask: the prep's ink mask is used only by the prep 
 
 A run is always in exactly one stage:
 
-`received` → `loading_image` → `preprocessing` → `extracting_text` → `extracting_lines` →
+`received` → `loading_image` → `preprocessing` → `extracting_text` → `extracting_lines` → `building_prompt` →
 `identifying_pipelines` → `packaging_results` → `completed` (or `failed`)
 
 Three ways to see it:
@@ -167,18 +172,28 @@ also caches every tile's readings, so it never reads a tile twice.
 
 ## The agent
 
-`identify_pipelines` runs a Claude agent (`claude-agent-sdk`) in the folder `<run>/agent/`. It gets:
+`build_prompt` prepares the folder `<run>/agent/`; `identify_pipelines`, the one node that calls the model, runs a
+Claude agent (`claude-agent-sdk`) in it. The agent gets:
 
 - tables of everything extracted (`lines.csv`, `junction_pieces.csv`, `text.csv`, `sheet.json`), overview pictures,
-  and your extra files in `inputs/`;
+  the prep outputs it may open (`prep/`), and your extra files in `inputs/`;
 - tools: `view_map` (look at any region, with the lines and their ids, the labels, its own selection, or the
-  bare scan), `find_lines`, `line_details`, `find_text`, `set_pipelines`, `remove_pipelines`,
-  `list_pipelines`, `finish`; plus read-only `Read`, `Glob`, `Grep` kept inside that folder;
+  bare scan), `find_lines`, `line_details`, `find_text`, `set_pipelines`, `remove_pipelines`, `set_uncertain`,
+  `remove_uncertain`, `list_pipelines`, `finish`; plus read-only `Read`, `Glob`, `Grep` kept inside that folder;
 - two prompts: the fixed contract (`src/lineage_trace/agent/contract.md`: workspace, tools, rules, decision
-  format) as system prompt, and **your task prompt** (`prompts/pipeline_extraction.md`, setting
-  `agent.prompt_file`) followed by the run's `instructions` and file list.
+  format) as system prompt, and the **task prompt** `agent/prompt_task.md`.
 
-`prompts/pipeline_extraction.md` is a placeholder. Replace it with the real prompt; nothing else has to change.
+The task prompt is a template (`prompts/generic-prompt-graph-v1.md`, setting `agent.prompt_file`) that
+`build_prompt` fills for the run. It is the prompt kit's v2h5 prompt (branch `prompt-kit`), rewritten for this
+graph's tools, and holds nothing about any one map. Its placeholders: `{LABEL}` (the map id), `{PREP_SUMMARY}`
+(the prep summary, or a note that the prep did not run), `{INSTRUCTIONS}` (the run's `instructions`, marked as
+the caller's reading of the sheet, which the agent follows unless the map shows otherwise, and the list of extra
+files). A template without `{INSTRUCTIONS}` gets that section at its end; a placeholder nothing fills stops the
+run. Its first HTML comment is for whoever edits it and is not sent.
+
+Lines the agent could take for pipelines but leaves out or doubts (a dashed line the legend doesn't list, a line
+no label names) are recorded with `set_uncertain` and a reason, and end up in the `uncertain` layer for a person
+to review. A line is never in a pipeline and uncertain at once.
 
 The agent selects, labels and joins lines by id. It never writes coordinates: all geometry in the result is the
 tracer's. Its decisions go to `agent/decisions.json` (format in `src/lineage_trace/agent/decisions.py`), which
@@ -255,7 +270,7 @@ text and pictures; a scripted stand-in for the agent drives the same tools throu
 ## Known limits
 
 - The tracer traces all linework: pipelines, rivers, roads, borders, frames. Picking the pipelines is the agent's
-  job, and its quality depends on the task prompt, which is still the placeholder.
+  job. The task prompt (`prompts/generic-prompt-graph-v1.md`) has not been run by an agent yet.
 - Limits of the research methods carry over: joins through bands of touching lines are plausible, not verified;
   packed thin lines on the 1953 sheet are joined wrongly in places; digits touching a line are still traced;
   text recall is about 78 % for numbers and town names, lower for letter-spaced names.
@@ -282,7 +297,7 @@ src/lineage_trace/
   agent/        workspace, tools, decision file, SDK runner, contract.md
   raster.py  vector.py
 QUICK-START.md                     how to run it on your own image
-prompts/pipeline_extraction.md     the agent's task prompt (placeholder)
+prompts/generic-prompt-graph-v1.md the agent's task prompt template (from the prompt kit's v2h5)
 trace.example.yaml                 settings
 examples/research_maps.yaml        per-map inputs for the four research maps
 scripts/download_models.sh         OCR weights

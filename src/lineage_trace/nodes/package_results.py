@@ -6,8 +6,11 @@ warning in the state), builds one feature per pipeline from the tracer's geometr
   pipelines         MultiLineString, one feature per pipeline: pipeline_id, commodity, status, operator, label,
                     confidence, evidence, attributes (JSON), length_km, n_lines, n_parts, max_bridge_px,
                     source_line_ids (JSON), map_id
+  uncertain         MultiLineString, one feature per uncertain entry of the agent (lines it left out or doubted, for a
+                    person to review): uncertain_id, reason, label, length_km, n_lines, n_parts, source_line_ids, map_id
   text              Polygon, one per label read on the map: text, kind, conf, votes, ocr_text, angle_deg, height_px, lon, lat
-  candidate_lines   LineString, every traced through-line with its attributes and the pipeline it went to (if any)
+  candidate_lines   LineString, every traced through-line with its attributes, the pipeline it went to and the uncertain
+                    entry it is in (if any)
   junction_pieces   LineString, centre-line inside junctions that no through-line accounts for
 
 All layers are in the CRS of the input image. The last two are for review (output.include_candidates).
@@ -34,6 +37,8 @@ PIPELINE_COLUMNS = dict(pipeline_id="object", commodity="object", status="object
                         confidence="float64", evidence="object", attributes="object", length_km="float64",
                         n_lines="int64", n_parts="int64", max_bridge_px="float64", source_line_ids="object",
                         map_id="object")
+UNCERTAIN_COLUMNS = dict(uncertain_id="object", reason="object", label="object", length_km="float64", n_lines="int64",
+                         n_parts="int64", source_line_ids="object", map_id="object")
 
 
 def join(paths: list[np.ndarray], max_gap: float, touch: float = 3.0) -> tuple[list[np.ndarray], float]:
@@ -99,14 +104,28 @@ def run(state: dict, settings) -> dict:
         owner.update({i: p["pipeline_id"] for i in p["line_ids"]})
         jowner.update({i: p["pipeline_id"] for i in p["junction_piece_ids"]})
 
+    urecs, ugeoms, uowner = [], [], {}
+    for u in dec["uncertain"]:
+        paths = [np.asarray(lines[i]["xy"]) for i in u["line_ids"]] + [np.asarray(junction[i]["xy"]) for i in u["junction_piece_ids"]]
+        chains, _ = join(paths, settings.agent.join_max_gap_px)
+        g = vector.pix2geo(MultiLineString([LineString(c) for c in chains]), m.transform)
+        urecs.append(dict(uncertain_id=u["uncertain_id"], reason=u["reason"], label=u["label"],
+                          length_km=round(vector.length_km(g, m.crs), 3), n_lines=len(u["line_ids"]), n_parts=len(chains),
+                          source_line_ids=json.dumps(u["line_ids"]), map_id=m.id))
+        ugeoms.append(g)
+        uowner.update({i: u["uncertain_id"] for i in u["line_ids"]})
+
     layers = {"pipelines": vector.frame(recs, geoms, m.crs, PIPELINE_COLUMNS),
+              "uncertain": vector.frame(urecs, ugeoms, m.crs, UNCERTAIN_COLUMNS),
               "text": vector.frame([{k: t[k] for k in TEXT_COLUMNS} for t in text],
                                    [vector.pix2geo(Polygon(t["quad"]), m.transform) for t in text], m.crs, TEXT_COLUMNS)}
-    types = {"pipelines": "MultiLineString", "text": "Polygon"}
+    types = {"pipelines": "MultiLineString", "uncertain": "MultiLineString", "text": "Polygon"}
     if settings.output.include_candidates:
         layers["candidate_lines"] = vector.frame(
-            [dict({k: l[k] for k in LINE_COLUMNS}, pipeline_id=owner.get(l["line_id"])) for l in lines],
-            [vector.pix2geo(LineString(l["xy"]), m.transform) for l in lines], m.crs, dict(LINE_COLUMNS, pipeline_id="object"))
+            [dict({k: l[k] for k in LINE_COLUMNS}, pipeline_id=owner.get(l["line_id"]), uncertain_id=uowner.get(l["line_id"]))
+             for l in lines],
+            [vector.pix2geo(LineString(l["xy"]), m.transform) for l in lines], m.crs,
+            dict(LINE_COLUMNS, pipeline_id="object", uncertain_id="object"))
         layers["junction_pieces"] = vector.frame(
             [dict({k: l[k] for k in JUNCTION_COLUMNS}, pipeline_id=jowner.get(l["junction_piece_id"])) for l in junction],
             [vector.pix2geo(LineString(l["xy"]), m.transform) for l in junction], m.crs, dict(JUNCTION_COLUMNS, pipeline_id="object"))
@@ -117,8 +136,11 @@ def run(state: dict, settings) -> dict:
     if settings.output.previews:
         img, s = vector.preview_base(m)
         for l in lines:
-            if l["line_id"] not in owner:
+            if l["line_id"] not in owner and l["line_id"] not in uowner:
                 cv2.polylines(img, [(np.asarray(l["xy"]) * s).astype(np.int32)], False, (150, 160, 190), 1, cv2.LINE_AA)
+        for l in lines:
+            if l["line_id"] in uowner:
+                cv2.polylines(img, [(np.asarray(l["xy"]) * s).astype(np.int32)], False, (240, 140, 0), 2, cv2.LINE_AA)
         for l in lines:
             if l["line_id"] in owner:
                 cv2.polylines(img, [(np.asarray(l["xy"]) * s).astype(np.int32)], False, (215, 20, 30), 2, cv2.LINE_AA)
@@ -131,6 +153,7 @@ def run(state: dict, settings) -> dict:
         by[r["commodity"]]["km"] = round(by[r["commodity"]]["km"] + r["length_km"], 1)
     result = dict(gpkg=str(gpkg), crs=m.crs.to_string(), layers={k: len(v) for k, v in layers.items()},
                   n_pipelines=len(recs), pipelines_km=round(sum(r["length_km"] for r in recs), 1), by_commodity=by,
+                  n_uncertain=len(urecs),
                   decision_problems=len(problems))
     (run_dir / "result.json").write_text(json.dumps(dict(result, image=state["image"], sheet=state["sheet"],
                                                          agent={k: v for k, v in state["agent"].items() if k != "final_message"},

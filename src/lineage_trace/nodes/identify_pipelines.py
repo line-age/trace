@@ -1,16 +1,16 @@
-"""Node 5 - identify_pipelines: the agent decides which of the traced lines are oil and gas pipelines.
+"""Node 6 - identify_pipelines: the agent decides which of the traced lines are oil and gas pipelines. The one node
+that calls the model.
 
-Input: the through-lines and junction pieces of extract_lines, the labels of extract_text, the map itself, the
-caller's task prompt (settings.agent.prompt_file), the per-sheet instructions and extra files of this run.
-Output: `agent/decisions.json` (see agent/decisions.py): pipelines as lists of line ids with attributes.
-The agent selects, labels and joins; geometry stays the tracer's.
+Input: the agent's folder and task prompt that build_prompt wrote (`agent/`, `agent/prompt_task.md`), the
+through-lines and junction pieces of extract_lines, the labels of extract_text, the map itself.
+Output: `agent/decisions.json` (see agent/decisions.py): pipelines as lists of line ids with attributes, and the
+lines the agent left out or doubted (`uncertain`). The agent selects, labels and joins; geometry stays the tracer's.
 
 agent.mode = skip leaves the decision file empty, so the result holds the candidate lines and the text only."""
 from __future__ import annotations
 
 from pathlib import Path
 
-from ..agent import workspace
 from ..agent.tools import ToolBox
 from ..status import progress
 
@@ -18,37 +18,30 @@ CONTRACT = Path(__file__).resolve().parents[1] / "agent" / "contract.md"
 
 
 def prompts(state: dict, settings, tb: ToolBox) -> tuple[str, str]:
-    """(system prompt, first message). System: the fixed contract. Message: the caller's task prompt, then what the
-    caller said about this sheet, then the files they gave."""
+    """(system prompt, first message). System: the fixed contract. Message: the task prompt build_prompt filled for
+    this sheet (it holds the caller's instructions and files), and a note if an earlier attempt left decisions."""
     w, h = tb.size
     system = CONTRACT.read_text().format(
         width=w, height=h, megapixels=state["image"]["megapixels"], km_per_px=state["image"]["km_per_px"],
         map_id=state["image"]["map_id"], n_lines=len(tb.lines), n_junction=len(tb.junction), n_text=len(tb.text))
-    pf = Path(settings.agent.prompt_file)
-    if not pf.is_file():
-        raise FileNotFoundError(f"task prompt for the agent not found: {pf} (settings: agent.prompt_file)")
-    parts = [pf.read_text().strip()]
-    if (state.get("instructions") or "").strip():
-        parts.append("## About this sheet\n\n" + state["instructions"].strip())
-    files = [Path(f).name for f in state.get("extra_files") or []]
-    if files:
-        parts.append("## Files for this sheet\n\n" + "\n".join(f"- `inputs/{f}`" for f in files))
-    n = len(tb.store.data["pipelines"])
-    if n:
-        parts.append(f"## Earlier attempt\n\n{n} pipelines are already recorded from an earlier, unfinished attempt on "
-                     "this sheet. Start with `list_pipelines`, check them, and continue from there.")
+    parts = [Path(state["prompt"]["task"]).read_text().strip()]
+    n, u = len(tb.store.data["pipelines"]), len(tb.store.data["uncertain"])
+    if n or u:
+        parts.append(f"## Earlier attempt\n\n{n} pipelines and {u} uncertain entries are already recorded from an "
+                     "earlier, unfinished attempt on this sheet. Start with `list_pipelines`, check them, and continue "
+                     "from there.")
     return system, "\n\n".join(parts)
 
 
 def run(state: dict, settings, runner=None) -> dict:
-    ws = workspace.build(state, settings)
+    ws = Path(state["prompt"]["workspace"])
     tb = ToolBox(ws, state["image_path"], state["lines"]["json"], state["text"]["json"], settings.agent.view_max_px)
     if settings.agent.mode == "skip":
         meta = dict(mode="skip")
     else:
         system, message = prompts(state, settings, tb)
         (ws / "prompt_system.md").write_text(system)
-        (ws / "prompt_task.md").write_text(message)
+        (ws / "prompt_sent.md").write_text(message)
         if runner is None:
             from ..agent.runner import run_claude as runner
         cap = f"stops at {settings.agent.max_turns} turns" if settings.agent.max_turns else "no turn limit"
@@ -60,7 +53,8 @@ def run(state: dict, settings, runner=None) -> dict:
             hint = " - set ANTHROPIC_API_KEY, or log in to Claude Code on this machine" if "log" in str(why).lower() else ""
             raise RuntimeError(f"the agent could not do its work and recorded nothing: {why}{hint}")
     out = dict(agent=dict(meta, workspace=str(ws), decisions=str(ws / "decisions.json"),
-                          n_pipelines=len(tb.store.data["pipelines"]), summary=tb.store.data.get("summary", "")))
+                          n_pipelines=len(tb.store.data["pipelines"]), n_uncertain=len(tb.store.data["uncertain"]),
+                          summary=tb.store.data.get("summary", "")))
     if meta.get("is_error"):
         out["warnings"] = [f"agent stopped early ({meta.get('subtype')}); the {out['agent']['n_pipelines']} pipelines recorded until then are kept"]
     elif meta.get("mode") == "claude" and not tb.store.finished:

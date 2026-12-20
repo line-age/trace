@@ -25,7 +25,7 @@ prep:
 agent:
   mode: claude                      # claude: Claude Agent SDK | skip: no agent, the result holds candidates only
   model:                            # empty: the SDK's default model
-  prompt_file: prompts/pipeline_extraction.md
+  prompt_file: prompts/generic-prompt-graph-v1.md
   max_turns: 300
   max_budget_usd:                   # empty: no limit
   effort:                           # low | medium | high | xhigh | max

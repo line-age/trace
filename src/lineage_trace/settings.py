@@ -42,7 +42,7 @@ class PrepSettings:
 class AgentSettings:
     mode: str = "claude"           # claude: Claude Agent SDK | skip: no agent, the result holds the candidates only
     model: str | None = None       # None: the SDK's default model
-    prompt_file: Path = Path("prompts/pipeline_extraction.md")
+    prompt_file: Path = Path("prompts/generic-prompt-graph-v1.md")
     max_turns: int | None = 300
     max_budget_usd: float | None = None
     effort: str | None = None      # low | medium | high | xhigh | max

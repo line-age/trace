@@ -3,7 +3,7 @@
 
 Looking:    view_map
 Querying:   find_lines, line_details, find_text
-Deciding:   set_pipelines, remove_pipelines, list_pipelines, finish
+Deciding:   set_pipelines, remove_pipelines, set_uncertain, remove_uncertain, list_pipelines, finish
 All coordinates are pixels of the input image (x right, y down)."""
 from __future__ import annotations
 
@@ -118,19 +118,27 @@ class ToolBox:
                              + (f" (ids shown for the {len(show)} longest; zoom in for the rest)" if len(show) < len(ids) else "")
                              + "; junction pieces thin grey")
             else:
-                chosen = {}
+                chosen, doubted = {}, {}
+                unc = self.store.uncertain_owner()
                 for i in ids:
                     if i in owner:
                         cv2.polylines(img, [pts(self.geoms[i])], False, (215, 20, 30), 3, cv2.LINE_AA)
                         chosen.setdefault(owner[i], i)
+                    elif i in unc:
+                        cv2.polylines(img, [pts(self.geoms[i])], False, (240, 140, 0), 2, cv2.LINE_AA)
+                        doubted.setdefault(unc[i], i)
                     else:
                         cv2.polylines(img, [pts(self.geoms[i])], False, (90, 110, 160), 1, cv2.LINE_AA)
                 for pid, i in list(chosen.items())[:max_labels]:
                     a = anchor(self.geoms[i])
                     if a:
                         self._label(img, pid, a[0], a[1], (160, 0, 0))
+                for uid, i in list(doubted.items())[:max_labels]:
+                    a = anchor(self.geoms[i])
+                    if a:
+                        self._label(img, uid, a[0], a[1], (170, 90, 0))
                 notes.append(f"lines recorded as pipelines thick red with their pipeline_id ({len(chosen)} pipelines here), "
-                             f"other lines thin blue-grey")
+                             f"uncertain lines orange with their uncertain_id ({len(doubted)} here), other lines thin blue-grey")
         elif overlay == "text":
             hit = [t for t in self.text if x0 <= t["x"] < x1 and y0 <= t["y"] < y1]
             for t in hit:
@@ -157,7 +165,7 @@ class ToolBox:
             ids = [i for i in ids if dist[i] <= r]
         else:
             ids, dist = self._in(self.tree, *self._region(x0, y0, x1, y1)), None
-        owner = self.store.owner()
+        owner, unc = self.store.owner(), self.store.uncertain_owner()
         names = {c.strip().lower() for c in color_name.split(",")} if color_name else None
         inks = {int(v) for v in str(ink_id).split(",") if v.strip()} if ink_id not in (None, "") else None
         rows = []
@@ -185,20 +193,20 @@ class ToolBox:
         total, rows = len(rows), rows[:max(1, int(limit))]
         out = ["line_id,length_px,length_km,color,color_name,ink_id,ink_share,face_share,on_state_border,n_junctions,"
                "n_bends,parallel_run,max_join_px,"
-               "x_start,y_start,x_end,y_end,pipeline_id" + (",distance_px" if dist is not None else "")]
+               "x_start,y_start,x_end,y_end,pipeline_id,uncertain_id" + (",distance_px" if dist is not None else "")]
         for i in rows:
             l, xy = self.lines[i], self.lines[i]["xy"]
             out.append(",".join(str(v) for v in [
                 i, l["length_px"], l["length_km"], l["color"], l["color_name"], l.get("ink_id", 0), _v(l.get("ink_share")),
                 _v(l.get("face_share")), int(l["on_state_border"]), l["n_junctions"],
                 l["n_bends"], int(l["parallel_run"]), l["max_join_px"], round(xy[0][0]), round(xy[0][1]), round(xy[-1][0]),
-                round(xy[-1][1]), owner.get(i, "")] + ([round(dist[i], 1)] if dist is not None else [])))
+                round(xy[-1][1]), owner.get(i, ""), unc.get(i, "")] + ([round(dist[i], 1)] if dist is not None else [])))
         head = f"{total} lines match" + (f", the first {len(rows)} shown (sort={sort})" if total > len(rows) else "")
         return head + "\n" + "\n".join(out)
 
     def line_details(self, line_ids: list[int], end_radius_px: float = 25, text_radius_px: float = 60) -> str:
         """per line: attributes, path, the lines that touch its two ends, and the labels next to it"""
-        owner = self.store.owner()
+        owner, unc = self.store.owner(), self.store.uncertain_owner()
         out = []
         for i in [int(v) for v in line_ids][:25]:
             if not 0 <= i < len(self.lines):
@@ -213,7 +221,7 @@ class ToolBox:
                        f"ink_id={l.get('ink_id', 0)} (ink_share={_v(l.get('ink_share'))}), face_share={_v(l.get('face_share'))}, "
                        f"on_state_border={bool(l['on_state_border'])}, n_pieces={l['n_pieces']}, n_junctions={l['n_junctions']}, "
                        f"n_bends={l['n_bends']}, parallel_run={bool(l['parallel_run'])}, max_join_px={l['max_join_px']}, "
-                       f"pipeline={owner.get(i, '-')}\n  path: {path}")
+                       f"pipeline={owner.get(i, '-')}, uncertain={unc.get(i, '-')}\n  path: {path}")
             for name, p in (("start", xy[0]), ("end", xy[-1])):
                 near = []
                 for j in self._in(self.tree, p[0] - end_radius_px, p[1] - end_radius_px, p[0] + end_radius_px, p[1] + end_radius_px):
@@ -257,6 +265,16 @@ class ToolBox:
         gone = self.store.remove([str(p) for p in pipeline_ids])
         return f"removed {len(gone)}: {', '.join(gone) or '-'}; {len(self.store.data['pipelines'])} left"
 
+    def set_uncertain(self, entries: list[dict]) -> str:
+        ids, problems = self.store.set_uncertain(entries)
+        msg = f"recorded {len(ids)} uncertain entr{'y' if len(ids) == 1 else 'ies'}: {', '.join(ids) or '-'}; " \
+              f"{len(self.store.data['uncertain'])} in total"
+        return msg + ("\nproblems:\n- " + "\n- ".join(problems) if problems else "")
+
+    def remove_uncertain(self, uncertain_ids: list[str]) -> str:
+        gone = self.store.remove_uncertain([str(u) for u in uncertain_ids])
+        return f"removed {len(gone)}: {', '.join(gone) or '-'}; {len(self.store.data['uncertain'])} left"
+
     def list_pipelines(self) -> str:
         ps = self.store.data["pipelines"]
         out = [f"{len(ps)} pipelines recorded", "pipeline_id,commodity,status,operator,label,confidence,n_lines,length_km,line_ids"]
@@ -265,11 +283,19 @@ class ToolBox:
             ids = " ".join(str(i) for i in p["line_ids"][:30]) + (" ..." if len(p["line_ids"]) > 30 else "")
             out.append(",".join(str(v) for v in [p["pipeline_id"], p["commodity"], p["status"], json.dumps(p["operator"]),
                                                  json.dumps(p["label"]), p["confidence"], len(p["line_ids"]), round(km, 1), ids]))
+        us = self.store.data["uncertain"]
+        out += ["", f"{len(us)} uncertain entries recorded", "uncertain_id,label,n_lines,length_km,line_ids,reason"]
+        for u in us:
+            km = sum(self.lines[i]["length_km"] for i in u["line_ids"])
+            ids = " ".join(str(i) for i in u["line_ids"][:30]) + (" ..." if len(u["line_ids"]) > 30 else "")
+            out.append(",".join(str(v) for v in [u["uncertain_id"], json.dumps(u["label"]), len(u["line_ids"]), round(km, 1),
+                                                 ids, json.dumps(u["reason"])]))
         return "\n".join(out)
 
     def finish(self, summary: str) -> str:
         self.store.finish(summary)
-        return f"finished with {len(self.store.data['pipelines'])} pipelines. Nothing more to do."
+        return (f"finished with {len(self.store.data['pipelines'])} pipelines and {len(self.store.data['uncertain'])} "
+                "uncertain entries. Nothing more to do.")
 
 
 def _v(x):
@@ -297,7 +323,20 @@ _PIPELINE = {
     },
     "required": ["line_ids"],
 }
-TOOL_NAMES = ["view_map", "find_lines", "line_details", "find_text", "set_pipelines", "remove_pipelines", "list_pipelines", "finish"]
+_UNCERTAIN = {
+    "type": "object",
+    "properties": {
+        "uncertain_id": {"type": "string", "description": "leave out for a new entry; give an existing id to replace it"},
+        "line_ids": {"type": "array", "items": {"type": "integer"},
+                     "description": "through-lines this entry is about (none of them in a recorded pipeline)"},
+        "junction_piece_ids": {"type": "array", "items": {"type": "integer"}},
+        "reason": {"type": "string", "description": "why it was left out or is doubtful, and what it may be"},
+        "label": {"type": "string", "description": "number or name printed along it, as on the map, if any"},
+    },
+    "required": ["line_ids", "reason"],
+}
+TOOL_NAMES = ["view_map", "find_lines", "line_details", "find_text", "set_pipelines", "remove_pipelines", "set_uncertain",
+              "remove_uncertain", "list_pipelines", "finish"]
 
 
 def sdk_server(tb: ToolBox, name: str = "trace"):
@@ -354,7 +393,16 @@ def sdk_server(tb: ToolBox, name: str = "trace"):
         tool("remove_pipelines", "Remove recorded pipelines by pipeline_id.",
              {"type": "object", "properties": {"pipeline_ids": {"type": "array", "items": {"type": "string"}}},
               "required": ["pipeline_ids"]})(guarded(lambda a: text(tb.remove_pipelines(a["pipeline_ids"])))),
-        tool("list_pipelines", "What you have recorded so far.", {"type": "object", "properties": {}})(
+        tool("set_uncertain", "Record lines you left out or doubt, for a person to review: each entry is one feature (one "
+             "or more through-lines) with the reason. They go to the result's `uncertain` layer, not to the pipelines. A "
+             "line in a recorded pipeline cannot be added (a doubtful pipeline keeps a low confidence instead); a line "
+             "you later record in a pipeline leaves its uncertain entry. Give uncertain_id to replace an entry.",
+             {"type": "object", "properties": {"entries": {"type": "array", "items": _UNCERTAIN}},
+              "required": ["entries"]})(guarded(lambda a: text(tb.set_uncertain(a["entries"])))),
+        tool("remove_uncertain", "Remove uncertain entries by uncertain_id.",
+             {"type": "object", "properties": {"uncertain_ids": {"type": "array", "items": {"type": "string"}}},
+              "required": ["uncertain_ids"]})(guarded(lambda a: text(tb.remove_uncertain(a["uncertain_ids"])))),
+        tool("list_pipelines", "What you have recorded so far: the pipelines and the uncertain entries.", {"type": "object", "properties": {}})(
             guarded(lambda a: text(tb.list_pipelines()))),
         tool("finish", "Call once when the work is done. summary: what you did, what is uncertain, what you left out and why.",
              {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]})(

@@ -83,6 +83,7 @@ run my-sheet  ->  .../work/runs/my-sheet
 [preprocessing] preprocess_lines finished in 3.2 s
 [extracting_text] extract_text finished in 54.6 s
 [extracting_lines] extract_lines finished in 11.2 s
+[building_prompt] build_prompt finished in 1.8 s
 [identifying_pipelines] identify_pipelines finished in 0.3 s
 [completed] package_results finished in 0.4 s
 completed in 71 s: 0 pipelines (0 km), layers {'pipelines': 0, 'text': 178, 'candidate_lines': 1984, 'junction_pieces': 2786}
@@ -99,7 +100,7 @@ uv run lineage-trace run /path/to/sheet.tif --run-id my-sheet-q --agent skip --c
 
 ## 6. Look at the result
 
-The result is `work/runs/<run-id>/pipelines.gpkg`. Open it in QGIS on top of your image. It has four layers:
+The result is `work/runs/<run-id>/pipelines.gpkg`. Open it in QGIS on top of your image. It has five layers:
 
 | Layer | What you see |
 |---|---|
@@ -107,6 +108,7 @@ The result is `work/runs/<run-id>/pipelines.gpkg`. Open it in QGIS on top of you
 | `junction_pieces` | Short pieces inside junctions that belong to no line |
 | `text` | A box around every label that was read, with its text |
 | `pipelines` | The lines the agent decided are pipelines (empty until you run the agent) |
+| `uncertain` | Lines the agent left out or doubted, with its reason, for you to review (empty until you run the agent) |
 
 The lines should sit exactly on the drawn lines of your scan. If they are shifted, the georeferencing of the
 image is off, not the tracing.
@@ -119,9 +121,11 @@ Next to the GeoPackage there are pictures for a first look without QGIS: `lines/
 The agent decides which of the traced lines are oil and gas pipelines, labels them and joins their pieces.
 
 1. Set your key: `export ANTHROPIC_API_KEY=...`
-2. Open `prompts/pipeline_extraction.md` and write what you want extracted. The file in the repository is a
-   placeholder.
-3. Run, and tell the agent about your sheet:
+2. The task prompt is `prompts/generic-prompt-graph-v1.md`. It is generic: the workflow fills it with what it
+   measured on your sheet and writes the result to `work/runs/<run-id>/agent/prompt_task.md`. Read that file
+   (it is written even with `--agent skip`) to see what the agent will be told.
+3. Run, and tell the agent what you know about your sheet. Your `--instructions` reach the agent marked as your
+   reading of the sheet: it follows them unless the map shows otherwise, and says so.
 
 ```
 uv run lineage-trace run /path/to/sheet.tif --run-id my-sheet-q --checkpoints sqlite \
@@ -177,7 +181,7 @@ Run the commands from the repository folder, so that `trace.yaml`, `weights/` an
 | `no CRS / geotransform - the workflow needs a georeferenced image` | Georeference the image (step 4) |
 | `8-bit RGB is needed` or `an RGB image is needed` | Export the image as 8-bit RGB |
 | `OCR model file missing: ...` | Run `scripts/download_models.sh`, or set `--weights` (step 3) |
-| `task prompt for the agent not found` | Run from the repository folder, or set `agent.prompt_file` |
+| `task prompt for the agent not found` | Run from the repository folder, or set `agent.prompt_file`. With `--agent skip` this is only a warning (`task prompt not built`): the run finishes without `agent/prompt_task.md` |
 | `Not logged in` or `set ANTHROPIC_API_KEY` | Set the key (step 7), or use `--agent skip` |
 | `JSON message exceeded maximum buffer size` | Raise `agent.max_message_mb` in `trace.yaml` (default 512) |
 | The run ends with a Python error | `lineage-trace status <run-id>` shows which node failed and why. Fix that and give the same run command again |
@@ -186,7 +190,8 @@ Run the commands from the repository folder, so that `trace.yaml`, `weights/` an
 ## What to expect
 
 - **Time**, for a sheet of 25-50 megapixels on four CPU cores: lines 15-30 seconds, text 8-10 minutes in
-  quality mode or 1-1.5 minutes in fast mode. The agent comes on top and depends on the sheet and the prompt.
+  quality mode or 1-1.5 minutes in fast mode. The prep measurements add 30-100 seconds, building the prompt
+  1-3 seconds. The agent comes on top and depends on the sheet and the prompt.
 - **Lines**: the methods were tuned on scans where a drawn line is 3-6 pixels wide. Much coarser or much
   finer scans will trace worse.
 - **Text**: about four of five numbers and town names are read. Place names are checked against a list of US
