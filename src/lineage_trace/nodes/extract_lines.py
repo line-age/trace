@@ -10,11 +10,20 @@ It traces ALL linework (pipelines, rivers, roads, borders, frames). Picking the 
 Writes into lines/:
   lines.gpkg           layer `pieces`: one polyline per stretch between junctions
   through_lines.gpkg   layer `through_lines`: one polyline per drawn line as far as it could be followed
-                       (line_id, length_px, length_km, color, color_name, on_state_border, n_pieces, n_junctions,
-                       n_bends, parallel_run, max_join_px, face_share, ink_id, ink_share); layer `junction_pieces`:
-                       centre-line no through-line accounts for
+                       (line_id, length_px, length_km, color, color_name, on_state_border, on_county_line, n_pieces,
+                       n_junctions, n_bends, parallel_run, max_join_px, face_share, ink_id, ink_share); layer
+                       `junction_pieces`: centre-line no through-line accounts for
   through_lines.json   the same in pixel coordinates (for the agent and the result)
+  reference_lines.json the run's state / county lines in pixel coordinates, as the flags used them (for the agent's
+                       `view_map` overlay `support`); only when a states or counties file was given
   run.json, preview.png, preview_through_lines.png
+
+`on_state_border` / `on_county_line`: at least 70 % of the line lies within lines.border_buffer_deg of the run's
+states / counties file (start_input). The lines come from the prep: shifted onto the print where 07_offset matched
+them, else as 01_inputs read them (reprojected, clipped, filtered by the map date). Without the prep the file is read
+here, the same way, unshifted. Without a states file `on_state_border` is false everywhere; without a counties file
+there is no `on_county_line` column, and without either no reference_lines.json and no `references` in run.json, so a
+run without them gives the files it gave before they existed.
 
 From the prep steps (preprocess_lines, prep/): `face_share`, the share of the line inside the map face (03_frame), and
 `ink_id` / `ink_share`, the ink colour of 04_colours under most of the line and the share of the line it covers.
@@ -37,10 +46,52 @@ from .preprocess_lines import load_mask
 
 PIECE_COLUMNS = dict(piece_id="int64", length_px="float64", color="object", on_state_border="bool")
 LINE_COLUMNS = dict(line_id="int64", length_px="float64", length_km="float64", color="object", color_name="object",
-                    on_state_border="bool", n_pieces="int64", n_junctions="int64", n_bends="int64",
+                    on_state_border="bool", on_county_line="bool", n_pieces="int64", n_junctions="int64", n_bends="int64",
                     parallel_run="bool", max_join_px="float64", face_share="float64", ink_id="int64",
                     ink_share="float64")
 JUNCTION_COLUMNS = dict(junction_piece_id="int64", length_px="float64")
+
+
+def line_columns(lines: list[dict]) -> dict[str, str]:
+    """LINE_COLUMNS for these lines: `on_county_line` only when the run had a counties file (the lines carry it)"""
+    county = bool(lines) and "on_county_line" in lines[0]
+    return {k: v for k, v in LINE_COLUMNS.items() if k != "on_county_line" or county}
+REFERENCES = (("states", "on_state_border"), ("counties", "on_county_line"))
+
+
+def reference_zones(state: dict, m, buffer_deg: float) -> tuple[dict, dict, dict]:
+    """per reference (states, counties): the zone of the flag, the lines (map CRS) and what was used, for the files
+    the run was given"""
+    zones, lines, used = {}, {}, {}
+    for name, _ in REFERENCES:
+        path = (state.get("support_files") or {}).get(name)
+        if not path:
+            continue
+        gpkg, found = prep_steps.reference_lines(state.get("prep"), name)
+        if gpkg:
+            import geopandas as gpd
+            geoms = [g for g in gpd.read_file(gpkg, engine="pyogrio").to_crs(m.crs).geometry if g is not None]
+            src = "prep/07_offset (shifted onto the print)" if found.get("shifted") else "prep/01_inputs (not shifted)"
+        else:
+            df, recs = vector.read_reference(path, m.crs, vector.map_bbox(m), state.get("map_date"))
+            geoms, src = list(df.geometry), "the file (not shifted)"
+            found = dict(found, layers=recs)
+        zones[name] = vector.border_zone(geoms, buffer_deg, m)
+        lines[name] = geoms
+        layers = found.pop("layers", None) or []
+        used[name] = dict(file=Path(path).name, n_lines=len(geoms), source=src, **file_totals(layers), **found)
+    return zones, lines, used
+
+
+def file_totals(layers: list[dict]) -> dict:
+    """what step 01 read from a reference file (its layers' records): features in the map extent, and for a dated
+    file read with the map date, that date, how many were kept and the warnings"""
+    out = dict(features=sum(int(r.get("in_map_extent", r.get("features", 0))) for r in layers))
+    if any(r.get("date") is not None for r in layers):
+        out.update(date=next(r["date"] for r in layers if r.get("date") is not None),
+                   kept=sum(int(r.get("kept", r.get("written", 0))) for r in layers))
+    warnings = [r["warning"] for r in layers if r.get("warning")]
+    return dict(out, warnings=warnings) if warnings else out
 
 
 def colour_name(hex_colour: str) -> str:
@@ -121,22 +172,25 @@ def run(state: dict, settings) -> dict:
     polys = text_polys(state["text"]["boxes"], ls.lettering_boxes)
     mask = load_mask(prep["ink_mask"])
     t = ic.trace_from_mask(m.rgb, mask, prep["scale"], prep["max_width"], polys, screens=sheet["printing_screens"])
-    zone = vector.border_zone(ls.state_borders, ls.border_buffer_deg, m)
+    zones, ref_lines, refs_used = reference_zones(state, m, ls.border_buffer_deg)
 
-    def table(lines_px, extra):
+    def table(lines_px, extra, keys=("on_state_border",)):
         geoms = [vector.pix2geo(l, m.transform) for l in lines_px]
-        flags = vector.on_border_flags(geoms, zone, m=m, lines_px=lines_px)
-        recs = [dict(length_px=round(float(l.length), 1), color=c, on_state_border=bool(f), **e)
-                for l, c, f, e in zip(lines_px, vector.line_colors(m, lines_px), flags, extra)]
+        flags = {key: vector.on_border_flags(geoms, zones.get(name), m=m, lines_px=lines_px)
+                 for name, key in REFERENCES if key in keys}
+        recs = [dict(length_px=round(float(l.length), 1), color=c, **{k: bool(f[i]) for k, f in flags.items()}, **e)
+                for i, (l, c, e) in enumerate(zip(lines_px, vector.line_colors(m, lines_px), extra))]
         return recs, geoms, flags
 
     pieces = ic.skeleton_polylines_cc(t["sk"], min_len=ls.min_len_px)
     precs, pgeoms, pflags = table(pieces, [dict(piece_id=i) for i in range(len(pieces))])
+    pflags = pflags["on_state_border"]
     st = t["strokes"]
     through = [LineString(x["xy"]).simplify(1.0) for x in st]
     trecs, tgeoms, _ = table(through, [dict(line_id=i, n_pieces=int(x["n_arms"]), n_junctions=int(x["n_hubs"]),
                                             n_bends=int(x["n_bends"]), parallel_run=bool(x["parallel"]),
-                                            max_join_px=round(float(x["max_join_px"]), 1)) for i, x in enumerate(st)])
+                                            max_join_px=round(float(x["max_join_px"]), 1)) for i, x in enumerate(st)],
+                              keys=("on_state_border", "on_county_line") if "counties" in refs_used else ("on_state_border",))
     for r, g, a in zip(trecs, tgeoms, prep_steps.line_attributes(state.get("prep"), through)):
         r.update(length_km=round(vector.length_km(g, m.crs), 3), color_name=colour_name(r["color"]), **a)
     junction = [LineString(p + 0.5) for p in t["remnants"]]
@@ -147,12 +201,24 @@ def run(state: dict, settings) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     vector.write_gpkg(out / "lines.gpkg", {"pieces": vector.frame(precs, pgeoms, m.crs, PIECE_COLUMNS)}, {"pieces": "LineString"})
     vector.write_gpkg(out / "through_lines.gpkg",
-                      {"through_lines": vector.frame(trecs, tgeoms, m.crs, LINE_COLUMNS),
+                      {"through_lines": vector.frame(trecs, tgeoms, m.crs, line_columns(trecs)),
                        "junction_pieces": vector.frame(jrecs, jgeoms, m.crs, JUNCTION_COLUMNS)},
                       {"through_lines": "LineString", "junction_pieces": "LineString"})
     (out / "through_lines.json").write_text(json.dumps(dict(
         lines=[dict(r, xy=np.asarray(l.coords).round(1).tolist()) for r, l in zip(trecs, through)],
         junction_pieces=[dict(r, xy=np.asarray(l.coords).round(1).tolist()) for r, l in zip(jrecs, junction)])))
+    ref_file = out / "reference_lines.json"
+    ref_file.unlink(missing_ok=True)
+    for name, key in REFERENCES:
+        if name in refs_used:
+            refs_used[name]["n_flagged"] = int(sum(r[key] for r in trecs))
+    if refs_used:
+        def parts(g):
+            h = vector.geo2pix(g, m.transform)
+            return getattr(h, "geoms", [h])
+        px = {name: dict(refs_used[name], lines=[np.asarray(q.coords).round(1).tolist() for g in ref_lines[name]
+                                                 for q in parts(g)]) for name in refs_used}
+        ref_file.write_text(json.dumps(px))
     if settings.output.previews:
         img, s = vector.preview_base(m)
         vector.save_preview(out / "preview.png", vector.draw_lines(img, pieces, s))
@@ -161,6 +227,7 @@ def run(state: dict, settings) -> dict:
     info = dict(model="ink_centerline", map=m.path.name, printing_screens=bool(sheet["printing_screens"]),
                 line_width_px=float(prep["scale"]), text_boxes=len(polys), lettering_boxes=ls.lettering_boxes, min_len_px=ls.min_len_px,
                 n_lines=len(pieces), n_on_state_border=int(np.sum(pflags)), n_through_lines=len(through),
+                **(dict(references=refs_used) if refs_used else {}),
                 n_junction_pieces=len(junction), n_bend_joins=int(sum(x["n_bends"] for x in st)),
                 n_through_parallel_runs=int(sum(x["parallel"] for x in st)),
                 total_length_px=round(float(sum(l.length for l in pieces))), seconds=round(time.time() - t0, 1))
@@ -168,4 +235,5 @@ def run(state: dict, settings) -> dict:
     return dict(lines=dict(pieces_gpkg=str(out / "lines.gpkg"), gpkg=str(out / "through_lines.gpkg"),
                            json=str(out / "through_lines.json"), n_pieces=len(pieces), n_through_lines=len(through),
                            n_junction_pieces=len(junction), n_bend_joins=info["n_bend_joins"],
-                           n_through_parallel_runs=info["n_through_parallel_runs"], text_boxes=len(polys)))
+                           n_through_parallel_runs=info["n_through_parallel_runs"], text_boxes=len(polys),
+                           **(dict(references=refs_used, reference_lines=str(ref_file)) if refs_used else {})))

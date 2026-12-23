@@ -1,17 +1,25 @@
 # The four maps of the research phase and what each run can be given besides the image.
 # instructions: what the legend says, in words - handed to the agent.
+# states, counties: reference lines (--states, --counties), as file names: the states file comes with the maps;
+# the county files are Kentucky's historical counties, one file per sheet's year.
 maps:
   1919_NGO_G3951-H8-1919-J5_Projected.tif:
     instructions: >
       Kentucky Geological Survey oil and gas map, 1919, black and white photostat.
+    states: ne_50m_admin_1_states_provinces_lines/ne_50m_admin_1_states_provinces_lines.shp
+    counties: county_lines_kentucky_1919.gpkg
   1924_NGO_G3951-H8-1924-J5_Projected.tif:
     instructions: >
       Kentucky Geological Survey oil and gas map, 1924. Gas in red, oil in green.
+    states: ne_50m_admin_1_states_provinces_lines/ne_50m_admin_1_states_provinces_lines.shp
+    counties: county_lines_kentucky_1924.gpkg
   1953_NG_G3701_P4 1953_U5_modified.tif:
     instructions: >
       Federal Power Commission map of major natural gas pipelines, 1953. Numbers along the lines refer to the
       index of operating companies at the bottom of the sheet.
+    states: ne_50m_admin_1_states_provinces_lines/ne_50m_admin_1_states_provinces_lines.shp
   1955_NG_G3701-P4-1955-U5_modified.tif:
     instructions: >
       Federal Power Commission map of major natural gas pipelines, 1955. Numbers along the lines refer to the
       index of operating companies at the bottom of the sheet.
+    states: ne_50m_admin_1_states_provinces_lines/ne_50m_admin_1_states_provinces_lines.shp

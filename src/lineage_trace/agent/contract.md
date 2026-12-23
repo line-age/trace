@@ -18,8 +18,7 @@ and join the lines that are one pipeline. The task itself is in the first messag
 - `lines.csv`: every through-line: `line_id`, length, median colour under the line (`color` hex, `color_name` a
   rough word for it), `ink_id` (the ink of `sheet.json` under most of the line, 0 if none) and `ink_share` (the
   share of the line on that ink), `face_share` (the share of the line inside the map face: lines with little of
-  it are the frame, the margin or the lettering outside the map), `on_state_border` (it follows a modern state
-  border or coast: usually not a pipeline),
+  it are the frame, the margin or the lettering outside the map), {line_flags}
   `n_junctions`, `n_bends`, `parallel_run`, `max_join_px` (how much of the line the tracer inferred across
   junctions: high values deserve a look), bounding box, start and end point.
 - `junction_pieces.csv`: short centre-line pieces inside junctions that no through-line accounts for.
@@ -27,7 +26,7 @@ and join the lines that are one pipeline. The task itself is in the first messag
   position (`x`, `y`), angle, letter height, `lon`, `lat`. `ocr_text` is what was read before gazetteer correction.
 - `map_overview.jpg`, `lines_overview.jpg`: the whole sheet, small.
 - `prep/`: the measurements of the sheet made before you started, one folder per step (`03_frame`, `04_colours`,
-  `05_scales`, `06_tiles`, `08_type`, `09_summary`): pictures, tables and JSON. The task prompt summarises them and
+  `05_scales`, `06_tiles`, {prep_offset}`08_type`, `09_summary`): pictures, tables and JSON. The task prompt summarises them and
   says which to open. Missing if the measurements were not made.
 - `inputs/`: files the caller gave you for this sheet (listed in `inputs/FILES.txt`). Read them first.
 - `decisions.json`: what you have recorded so far (pipelines and uncertain entries). It is written by your tools; do not edit it by hand.

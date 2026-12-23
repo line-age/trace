@@ -121,7 +121,7 @@ Next to the GeoPackage there are pictures for a first look without QGIS: `lines/
 The agent decides which of the traced lines are oil and gas pipelines, labels them and joins their pieces.
 
 1. Set your key: `export ANTHROPIC_API_KEY=...`
-2. The task prompt is `prompts/generic-prompt-graph-v1.md`. It is generic: the workflow fills it with what it
+2. The task prompt is `prompts/generic-prompt-graph-v2.md`. It is generic: the workflow fills it with what it
    measured on your sheet and writes the result to `work/runs/<run-id>/agent/prompt_task.md`. Read that file
    (it is written even with `--agent skip`) to see what the agent will be told.
 3. Run, and tell the agent what you know about your sheet. Your `--instructions` reach the agent marked as your
@@ -135,6 +135,10 @@ uv run lineage-trace run /path/to/sheet.tif --run-id my-sheet-q --checkpoints sq
 
 - `--instructions` is what the legend says, in your words. `--instructions @notes.txt` reads it from a file.
 - `--extra` hands files to the agent as they are: a crop of the legend, a list of companies, notes.
+- `--states FILE` and `--counties FILE` (optional): state borders and county lines for the map's time, lines or
+  polygons (`.shp`, `.gpkg`, ...). Lines that follow them are marked (`on_state_border`, `on_county_line`), and the
+  agent can draw them over the map. `--map-date 19240101` keeps only the records of a dated county file that are
+  valid on that date.
 
 With the same `--run-id` and `--checkpoints sqlite` as in step 5, a run that was interrupted picks up where it
 stopped. The text stage, the slow part, is never repeated: every tile it has read is kept in the run folder.
@@ -168,9 +172,21 @@ The defaults work. To change them, copy `trace.example.yaml` to `trace.yaml` and
 | `work_dir` | The run folders should go somewhere else |
 | `text.mode` | `fast` instead of `quality` |
 | `text.doctr` | `off` if you did not download `doctr/` |
-| `lines.state_borders` | A file of state borders, to mark lines that follow a border |
+| `lines.state_borders` | A file of state borders used when a run has no `--states`, to mark lines that follow a border |
 | `prep.enabled` | `false` to skip the prep steps (about a minute per sheet); the lines then have no ink colour or map face |
-| `agent.model`, `agent.max_turns`, `agent.max_budget_usd` | Which model, and how far it may go |
+| `agent.model`, `agent.max_turns`, `agent.max_budget_usd`, `agent.effort` | Which model, how far it may go, and how much it thinks |
+
+Suggested values for the agent:
+
+```yaml
+agent:
+  model: claude-opus-5-5            # empty: the SDK's default model, which the run does not record
+  max_budget_usd: 20                # the run stops when it has cost this much; empty: no limit
+  effort: high                      # low | medium | high | xhigh | max; empty: the model's default
+```
+
+With these, the two agent runs of December 2026 cost $4.14 (1924 Kentucky sheet) and $5.25 (1953 US sheet). Name the model even if it is the default:
+the run then records it in `agent/transcript.jsonl` and `result.json`.
 
 Run the commands from the repository folder, so that `trace.yaml`, `weights/` and `prompts/` are found.
 

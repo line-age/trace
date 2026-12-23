@@ -22,7 +22,8 @@ from .decisions import COMMODITIES, STATUSES, DecisionStore
 
 PALETTE = [(230, 25, 75), (60, 180, 75), (0, 130, 200), (245, 130, 48), (145, 30, 180), (0, 160, 160), (240, 50, 230),
            (128, 128, 0), (170, 110, 40), (0, 0, 128), (128, 0, 0), (0, 128, 128)]
-OVERLAYS = ("lines", "pipelines", "text", "none")
+OVERLAYS = ("lines", "pipelines", "support", "text", "none")
+REF_COLOURS = {"states": (200, 0, 200), "counties": (0, 150, 210)}      # magenta, blue
 
 
 class ToolBox:
@@ -40,6 +41,11 @@ class ToolBox:
         self.store = DecisionStore(self.ws / "decisions.json", len(self.lines), len(self.junction))
         self.view_max_px = view_max_px
         self.n_views = 0
+        rf = self.ws / "reference_lines.json"          # the run's state / county lines in pixels (extract_lines)
+        self.refs = json.loads(rf.read_text()) if rf.exists() else {}
+        # what a run without reference files has is what it had before them: no `support` overlay, no county column
+        self.overlays = OVERLAYS if self.refs else tuple(o for o in OVERLAYS if o != "support")
+        self.has_county = bool(self.lines) and "on_county_line" in self.lines[0]
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -74,8 +80,8 @@ class ToolBox:
     # ------------------------------------------------------------------ looking
     def view_map(self, x0=None, y0=None, x1=None, y1=None, overlay: str = "lines", max_labels: int = 70) -> tuple[bytes, str]:
         """picture of a region of the map (JPEG bytes) and a caption that says what is drawn"""
-        if overlay not in OVERLAYS:
-            raise ValueError(f"overlay must be one of {', '.join(OVERLAYS)}")
+        if overlay not in self.overlays:
+            raise ValueError(f"overlay must be one of {', '.join(self.overlays)}")
         x0, y0, x1, y1 = self._region(x0, y0, x1, y1)
         m = load_map(self.image_path)
         s = min(3.0, self.view_max_px / max(x1 - x0, y1 - y0))
@@ -139,6 +145,24 @@ class ToolBox:
                         self._label(img, uid, a[0], a[1], (170, 90, 0))
                 notes.append(f"lines recorded as pipelines thick red with their pipeline_id ({len(chosen)} pipelines here), "
                              f"uncertain lines orange with their uncertain_id ({len(doubted)} here), other lines thin blue-grey")
+        elif overlay == "support":
+            img = (img.astype(np.float32) * 0.6 + 255 * 0.4).astype(np.uint8)
+            owner = self.store.owner()
+            for i in self._in(self.tree, x0, y0, x1, y1):
+                if i in owner:
+                    cv2.polylines(img, [pts(self.geoms[i])], False, (215, 20, 30), 3, cv2.LINE_AA)
+            said = []
+            for name, r in self.refs.items():
+                n = 0
+                for xy in r["lines"]:
+                    g = LineString(xy)
+                    if g.intersects(region):
+                        cv2.polylines(img, [pts(g)], False, REF_COLOURS.get(name, (0, 0, 0)), 2, cv2.LINE_AA)
+                        n += 1
+                colour = {"states": "magenta", "counties": "blue"}.get(name, "black")
+                said.append(f"{name} {colour} ({n} lines here; {'shifted onto the print' if r.get('shifted') else 'not shifted'})")
+            notes.append(("reference lines: " + ", ".join(said) if said else "no state or county file was given for this run")
+                         + "; recorded pipelines thick red")
         elif overlay == "text":
             hit = [t for t in self.text if x0 <= t["x"] < x1 and y0 <= t["y"] < y1]
             for t in hit:
@@ -155,7 +179,7 @@ class ToolBox:
     # ------------------------------------------------------------------ querying
     def find_lines(self, x0=None, y0=None, x1=None, y1=None, near_x=None, near_y=None, radius_px=None, min_length_px=0,
                    max_length_px=None, color_name=None, ink_id=None, min_face_share=None, on_state_border=None,
-                   in_pipeline=None, sort="length", limit=100) -> str:
+                   on_county_line=None, in_pipeline=None, sort="length", limit=100) -> str:
         """table of through-lines that match"""
         if near_x is not None and near_y is not None:
             r = float(radius_px or 80)
@@ -181,6 +205,8 @@ class ToolBox:
                 continue
             if on_state_border is not None and bool(l["on_state_border"]) != bool(on_state_border):
                 continue
+            if on_county_line is not None and bool(l.get("on_county_line")) != bool(on_county_line):
+                continue
             if in_pipeline is not None and (i in owner) != bool(in_pipeline):
                 continue
             rows.append(i)
@@ -191,14 +217,16 @@ class ToolBox:
         else:
             rows.sort(key=lambda i: -self.lines[i]["length_px"])
         total, rows = len(rows), rows[:max(1, int(limit))]
-        out = ["line_id,length_px,length_km,color,color_name,ink_id,ink_share,face_share,on_state_border,n_junctions,"
+        out = ["line_id,length_px,length_km,color,color_name,ink_id,ink_share,face_share,on_state_border,"
+               + ("on_county_line," if self.has_county else "") + "n_junctions,"
                "n_bends,parallel_run,max_join_px,"
                "x_start,y_start,x_end,y_end,pipeline_id,uncertain_id" + (",distance_px" if dist is not None else "")]
         for i in rows:
             l, xy = self.lines[i], self.lines[i]["xy"]
             out.append(",".join(str(v) for v in [
                 i, l["length_px"], l["length_km"], l["color"], l["color_name"], l.get("ink_id", 0), _v(l.get("ink_share")),
-                _v(l.get("face_share")), int(l["on_state_border"]), l["n_junctions"],
+                _v(l.get("face_share")), int(l["on_state_border"])] + ([int(bool(l["on_county_line"]))] if self.has_county else []) + [
+                l["n_junctions"],
                 l["n_bends"], int(l["parallel_run"]), l["max_join_px"], round(xy[0][0]), round(xy[0][1]), round(xy[-1][0]),
                 round(xy[-1][1]), owner.get(i, ""), unc.get(i, "")] + ([round(dist[i], 1)] if dist is not None else [])))
         head = f"{total} lines match" + (f", the first {len(rows)} shown (sort={sort})" if total > len(rows) else "")
@@ -219,7 +247,9 @@ class ToolBox:
             path = " ".join(f"({round(x)},{round(y)})" for x, y in sample)
             out.append(f"line {i}: {l['length_px']} px = {l['length_km']} km, colour {l['color']} ({l['color_name']}), "
                        f"ink_id={l.get('ink_id', 0)} (ink_share={_v(l.get('ink_share'))}), face_share={_v(l.get('face_share'))}, "
-                       f"on_state_border={bool(l['on_state_border'])}, n_pieces={l['n_pieces']}, n_junctions={l['n_junctions']}, "
+                       f"on_state_border={bool(l['on_state_border'])}, "
+                       + (f"on_county_line={bool(l['on_county_line'])}, " if self.has_county else "")
+                       + f"n_pieces={l['n_pieces']}, n_junctions={l['n_junctions']}, "
                        f"n_bends={l['n_bends']}, parallel_run={bool(l['parallel_run'])}, max_join_px={l['max_join_px']}, "
                        f"pipeline={owner.get(i, '-')}, uncertain={unc.get(i, '-')}\n  path: {path}")
             for name, p in (("start", xy[0]), ("end", xy[-1])):
@@ -362,19 +392,24 @@ def sdk_server(tb: ToolBox, name: str = "trace"):
     w, h = tb.size
     tools = [
         tool("view_map", f"Look at a region of the map (the image is {w} x {h} px). overlay: 'lines' = every through-line "
-             "in its own colour with its line_id; 'pipelines' = what you have recorded so far in red; 'text' = the labels "
-             "that were read, boxed; 'none' = the scan itself. Leave the region out for the whole sheet. A small region is "
+             "in its own colour with its line_id; 'pipelines' = what you have recorded so far in red; "
+             + ("'support' = the run's state and county lines (shifted onto the print where they were matched) with your "
+                "pipelines in red; " if tb.refs else "")
+             + "'text' = the labels that were read, boxed; 'none' = the scan itself. Leave the region out for the whole sheet. A small region is "
              "shown enlarged: zoom in to read ids, line styles and lettering.",
-             {"type": "object", "properties": {**_REGION, "overlay": {"type": "string", "enum": list(OVERLAYS)}}})(guarded(_view)),
+             {"type": "object", "properties": {**_REGION, "overlay": {"type": "string", "enum": list(tb.overlays)}}})(guarded(_view)),
         tool("find_lines", "Table of through-lines: inside a region (x0, y0, x1, y1), or within radius_px of a point "
              "(near_x, near_y). Filters: min_length_px, max_length_px, color_name (comma-separated: black, grey, pale, red, "
              "orange, brown, yellow, green, blue, purple), ink_id (comma-separated ids of the inks in sheet.json), "
-             "min_face_share (0-1: share of the line inside the map face), on_state_border, in_pipeline. "
+             "min_face_share (0-1: share of the line inside the map face), on_state_border, "
+             + ("on_county_line, " if tb.has_county else "") + "in_pipeline. "
              "sort: length | distance | id.",
              {"type": "object", "properties": {**_REGION, "near_x": _NUM, "near_y": _NUM, "radius_px": _NUM,
                                                "min_length_px": _NUM, "max_length_px": _NUM, "color_name": {"type": "string"},
                                                "ink_id": {"type": "string"}, "min_face_share": _NUM,
-                                               "on_state_border": {"type": "boolean"}, "in_pipeline": {"type": "boolean"},
+                                               "on_state_border": {"type": "boolean"},
+                                               **({"on_county_line": {"type": "boolean"}} if tb.has_county else {}),
+                                               "in_pipeline": {"type": "boolean"},
                                                "sort": {"type": "string", "enum": ["length", "distance", "id"]},
                                                "limit": {"type": "integer"}}})(guarded(lambda a: text(tb.find_lines(**a)))),
         tool("line_details", "For up to 25 lines: attributes, path, which lines touch each of its two ends (candidates to "

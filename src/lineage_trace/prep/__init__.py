@@ -1,20 +1,26 @@
 """Measurements of the sheet before the agent reads it: the preparation steps of the prompt kit (v2h5,
 `tools/prep/`), ported to run inside `preprocess_lines`.
 
-  01_inputs   size, CRS, warp fill                              inputs.py
+  01_inputs   size, CRS, warp fill; state / county files        inputs.py
   02_ink      paper colour, ink above the paper's own noise     ink.py
   03_frame    neat line and map face                            frame.py
   04_colours  ink colours (clusters in Lab), colour per pixel   colours.py
   05_scales   stroke width, text height, dashes per colour      scales.py
   06_tiles    tile grid and overviews (no tile images)          tiles.py
   08_type     role of each colour, line length per line ink     map_type.py
+  07_offset   offset of the printed lines from the state / county  offset.py
+              files and the 1-degree graticule, matched or not
+
+07 runs only when the run has a state or county file, so a run without them is the run it was before they existed
+(the kit also ran it on the graticule alone). It runs last (the kit ran it before 08): the steps stop at the first
+failure, and 08 does not need 07, so a failure in 07 costs only the offsets. 09_summary is written by the build_prompt node (`summary.py`).
 
 Outputs: `<run>/prep/<NN_step>/` with the kit's folder and file names, `step.json` per step, `log.md`. So a run's
 prep can be compared folder by folder with the kit's `run_prep.sh` output for the same map.
-07_offset (support files) and 09_summary (for the prompt) come in later phases.
 
-What the rest of the graph uses: per through-line `face_share` and `ink_id` / `ink_share` (`line_attributes`), and
-the table of inks in the agent's `sheet.json` (`ink_table`)."""
+What the rest of the graph uses: per through-line `face_share` and `ink_id` / `ink_share` (`line_attributes`), the
+table of inks in the agent's `sheet.json` (`ink_table`), and the reference lines, shifted onto the print where 07
+matched them (`reference_lines`), for `on_state_border` and `on_county_line`."""
 from __future__ import annotations
 
 import time
@@ -23,19 +29,25 @@ from pathlib import Path
 
 import numpy as np
 
-from . import colours, frame, ink, inputs, map_type, scales, tiles
+from . import colours, frame, ink, inputs, map_type, offset, scales, summary, tiles
 from .common import Ctx, load_mask, read_json, step_dir
 
 STEPS = [("01_inputs", inputs.run), ("02_ink", ink.run), ("03_frame", frame.run), ("04_colours", colours.run),
-         ("05_scales", scales.run), ("06_tiles", tiles.run), ("08_type", map_type.run)]
+         ("05_scales", scales.run), ("06_tiles", tiles.run), ("08_type", map_type.run), ("07_offset", offset.run)]
+
+
+def steps_for(ctx: Ctx) -> list:
+    """the steps this run makes: 07_offset only with a state or county file"""
+    return [(n, f) for n, f in STEPS if n != "07_offset" or any((ctx.support or {}).values())]
 
 
 def run_all(ctx: Ctx, on_step=lambda done, total, name: None) -> dict:
     """run the steps in order. A step that fails stops the rest: its error is returned (and logged), not raised,
     so the workflow goes on without the measurements that are missing (every later use of them is optional)."""
     done, seconds, error = [], {}, None
-    for i, (name, fn) in enumerate(STEPS):
-        on_step(i, len(STEPS), name)
+    steps = steps_for(ctx)
+    for i, (name, fn) in enumerate(steps):
+        on_step(i, len(steps), name)
         t0 = time.time()
         try:
             fn(ctx)
@@ -46,7 +58,7 @@ def run_all(ctx: Ctx, on_step=lambda done, total, name: None) -> dict:
             break
         seconds[name] = round(time.time() - t0, 1)
         done.append(name)
-    on_step(len(done), len(STEPS), "done")
+    on_step(len(done), len(steps), "done")
     return dict(dir=str(ctx.root), steps=done, seconds=seconds, error=error, **outputs(ctx.root, done))
 
 
@@ -57,7 +69,7 @@ def outputs(root, done) -> dict:
                  face=("03_frame", "face.npz"), layout=("03_frame", "layout.json"), labels=("04_colours", "labels.npy"),
                  clusters=("04_colours", "clusters.json"), palette=("04_colours", "palette.png"),
                  profile=("05_scales", "profile.json"), crops=("06_tiles", "crops.csv"),
-                 map_type=("08_type", "map_type.json"))
+                 map_type=("08_type", "map_type.json"), offset=("07_offset", "offset.json"))
     return {k: str(root / s / f) for k, (s, f) in files.items() if s in done and (root / s / f).exists()}
 
 
@@ -113,4 +125,33 @@ def ink_table(prep: dict | None) -> list[dict]:
     return rows
 
 
-__all__ = ["Ctx", "STEPS", "run_all", "outputs", "line_attributes", "ink_table", "step_dir"]
+def reference_lines(prep: dict | None, name: str) -> tuple[str | None, dict]:
+    """the prep's copy of one reference file (`states`, `counties`): the lines shifted onto the print when 07 matched
+    them (`07_offset/<name>_shifted.gpkg`), else the lines of 01 (reprojected, clipped, filtered by date). Returns
+    (GeoPackage or None, what 01 read (`layers`: its records in inputs.json) and what 07 found: matched,
+    shift_median_px (the median length of the shift at the windows), shift_dx / shift_dy (the median of each part, as
+    the summary prints them), one_direction, windows)."""
+    prep = prep or {}
+    root = Path(prep["dir"]) if prep.get("dir") else None
+    if root is None or "01_inputs" not in (prep.get("steps") or []):
+        return None, {}
+    found = {}
+    inp = root / "01_inputs" / "inputs.json"
+    if inp.exists():
+        found["layers"] = (read_json(inp).get("support", {}).get(name) or {}).get("layers", [])
+    if prep.get("offset"):
+        r = read_json(prep["offset"])["references"].get(name) or {}
+        if r.get("field"):
+            dxy = summary.window_shift_medians(root, name)
+            found.update(matched=bool(r["matched"]), shift_median_px=round(r["shift_at_windows_px"]["median"], 1),
+                         one_direction=bool(r["one_direction"]), windows=r["windows_accepted"],
+                         **(dict(shift_dx=round(dxy[0], 1), shift_dy=round(dxy[1], 1)) if dxy else {}))
+        elif r:
+            found.update(matched=False, windows=r.get("windows_accepted", 0), note=r.get("note"))
+    shifted, plain = root / "07_offset" / f"{name}_shifted.gpkg", root / "01_inputs" / f"support_{name}.gpkg"
+    if found.get("matched") and shifted.exists():
+        return str(shifted), dict(found, shifted=True)
+    return (str(plain) if plain.exists() else None), dict(found, shifted=False)
+
+
+__all__ = ["Ctx", "STEPS", "steps_for", "run_all", "outputs", "line_attributes", "ink_table", "reference_lines", "step_dir"]

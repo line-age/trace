@@ -14,8 +14,9 @@ lines:
   min_len_px: 15                    # shortest centre-line piece kept
   lettering_boxes: voted            # text boxes used to remove lettering before tracing: voted (kept labels +
                                     # anything two OCR passes found) | labels | all
-  state_borders:                    # polygon file of modern state borders (e.g. cb_2018_us_state_500k.shp);
-                                    # fills the attribute on_state_border. Empty: the attribute is false everywhere.
+  state_borders:                    # file of modern state borders, lines or polygons (e.g. cb_2018_us_state_500k.shp);
+                                    # the default of a run's --states; fills the attribute on_state_border.
+                                    # Empty and no --states: the attribute is false everywhere.
   border_buffer_deg: 0.02
 
 prep:
@@ -25,7 +26,7 @@ prep:
 agent:
   mode: claude                      # claude: Claude Agent SDK | skip: no agent, the result holds candidates only
   model:                            # empty: the SDK's default model
-  prompt_file: prompts/generic-prompt-graph-v1.md
+  prompt_file: prompts/generic-prompt-graph-v2.md
   max_turns: 300
   max_budget_usd:                   # empty: no limit
   effort:                           # low | medium | high | xhigh | max

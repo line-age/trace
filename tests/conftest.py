@@ -51,6 +51,18 @@ def sheet(tmp_path) -> Path:
 
 
 @pytest.fixture()
+def framed(tmp_path) -> Path:
+    """the synthetic sheet with a neat line 20 px inside its edge"""
+    path = tmp_path / "framed.tif"
+    img = draw_sheet()
+    cv2.rectangle(img, (20, 20), (W - 21, H - 21), (25, 25, 25), 3)
+    with rasterio.open(path, "w", driver="GTiff", height=H, width=W, count=3, dtype="uint8", crs="EPSG:4326",
+                       transform=from_origin(*ORIGIN[:2], ORIGIN[2], ORIGIN[2])) as dst:
+        dst.write(np.transpose(img, (2, 0, 1)))
+    return path
+
+
+@pytest.fixture()
 def settings(tmp_path):
     from lineage_trace import Settings
     prompt = tmp_path / "prompt.md"

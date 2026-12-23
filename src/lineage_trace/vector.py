@@ -82,32 +82,149 @@ def draw_polys(img, polys_px, s, color=(0, 90, 220), thickness=1):
         cv2.polylines(img, [pts], True, color, thickness, cv2.LINE_AA)
     return img
 
-# ----------------------------------------------------------------------------- state borders
-_BORDER_CACHE: dict = {}
+# ----------------------------------------------------------------------------- reference lines (states, counties)
+_DATE_KEYS = ("START", "END")
 
 
-def border_zone(shp, buffer_deg: float, m: MapImage):
-    """Buffered modern state boundaries clipped to the map extent (in map CRS), or None when no file is given.
-    Research: common/geo.border_zone; for a map that is not in degrees the zone is built in EPSG:4326 and reprojected."""
-    if not shp or not Path(shp).exists():
+def _ogr_name(geometry_type: str | None) -> str | None:
+    """GDAL's spelling of a geometry type ("MultiPolygon" -> "Multi Polygon"), as the kit's inputs.json has it"""
+    import re
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", geometry_type) if geometry_type else geometry_type
+
+
+def _yyyymmdd(v) -> int | None:
+    if v is None or (isinstance(v, float) and np.isnan(v)) or v is pd.NaT:
         return None
-    key = (str(shp), m.id, buffer_deg)
-    if key in _BORDER_CACHE:
-        return _BORDER_CACHE[key]
+    s = str(v).replace("/", "").replace("-", "")[:8]
+    return int(s) if s.isdigit() else None
+
+
+def _date_fields(fields, dtypes) -> tuple[str, str] | None:
+    """START*/END* field pair; integer (yyyymmdd) fields preferred over date or string ones (prompt kit, step 01)"""
+    def pick(prefix):
+        c = [(n, t) for n, t in zip(fields, dtypes) if str(n).upper().startswith(prefix)]
+        c.sort(key=lambda nt: not str(nt[1]).startswith("int"))
+        return c[0][0] if c else None
+    s, e = pick("START"), pick("END")
+    return (s, e) if s and e else None
+
+
+def as_lines(g):
+    """the line parts of a geometry as one MultiLineString, or None (points and empty parts are dropped)"""
+    if g is None or g.is_empty:
+        return None
+    if g.geom_type in ("Polygon", "MultiPolygon"):
+        g = g.boundary
+    parts = [p for p in shapely.get_parts(g) if p.geom_type in ("LineString", "LinearRing", "MultiLineString")]
+    lines = [q for p in parts for q in (p.geoms if p.geom_type == "MultiLineString" else [p])]
+    lines = [LineString(q.coords) for q in lines if len(q.coords) >= 2]
+    return shapely.MultiLineString(lines) if lines else None
+
+
+def map_bbox(m: MapImage):
     h, w = m.shape
     west, south, east, north = rasterio.transform.array_bounds(h, w, m.transform)
-    bbox = shapely.box(min(west, east), min(south, north), max(west, east), max(south, north))
-    states = gpd.read_file(shp)
+    return shapely.box(min(west, east), min(south, north), max(west, east), max(south, north))
+
+
+def read_reference(path, crs, bbox, date: int | None = None) -> tuple[gpd.GeoDataFrame, list[dict]]:
+    """the lines of every layer of a vector file (state borders, county lines), in `crs`, clipped to `bbox` (a
+    polygon in `crs`). Polygons become their boundary lines, lines are taken as they are, points are dropped. If
+    `date` (yyyymmdd) is given and a layer has START*/END* date fields, only the records valid on that date are kept
+(the run's map date, for a file of historical county lines); the record then says the date, how many were kept,
+and warns when an id is still repeated or an id of the map extent has no record valid on that date.
+
+    Returns the lines (columns layer, src_fid, name; MultiLineString) and one record per layer as the prompt kit's
+    step 01 writes it in inputs.json (geometry type, features, fields, date range, repeated ids, warning)."""
+    import pyogrio
+    from pyproj import CRS
+    crs = CRS.from_user_input(crs)
+    frames, recs = [], []
+    for lname, _ in pyogrio.list_layers(path):
+        info = pyogrio.read_info(path, layer=lname)
+        src = CRS.from_user_input(info["crs"]) if info.get("crs") else None
+        fields = [str(f) for f in info["fields"]]
+        rec = dict(name=str(lname), geometry=_ogr_name(info.get("geometry_type")), features=int(info["features"]),
+                   crs=src.name if src is not None else None,
+                   fields=[[f, str(t)] for f, t in zip(fields, info["dtypes"])])
+        env = (gpd.GeoSeries([bbox], crs=crs).to_crs(src).total_bounds if src is not None and not src.equals(crs)
+               else bbox.bounds)
+        df = gpd.read_file(path, layer=lname, bbox=tuple(env), engine="pyogrio", fid_as_index=True)
+        dfields = _date_fields(fields, info["dtypes"])
+        name_field = next((f for f in fields if f.upper() in ("NAME", "NAME_EN", "NAMELSAD")), None)
+        id_field = next((f for f in fields if f.upper() in ("ID", "FIPS", "GEOID")), name_field)
+        rec["in_map_extent"] = len(df)
+        ids = list(df[id_field]) if id_field else []          # before the date filter: repeats are dated versions
+        if dfields:
+            starts = [_yyyymmdd(v) for v in df[dfields[0]]]
+            ends = [_yyyymmdd(v) for v in df[dfields[1]]]
+            if date is not None:
+                keep = [s is not None and t is not None and s <= date <= t for s, t in zip(starts, ends)]
+                df = df[keep]
+                rec["date"], rec["kept"] = int(date), len(df)
+        if src is not None and not src.equals(crs):
+            df = df.to_crs(crs)
+        geoms = [as_lines(shapely.intersection(as_lines(g) or shapely.MultiLineString(), bbox)) if g is not None else None
+                 for g in df.geometry]
+        ok = [g is not None for g in geoms]
+        out = gpd.GeoDataFrame(dict(layer=str(lname), src_fid=[int(i) for i in df.index[ok]],
+                                    name=[str(v) for v in (df[name_field][ok] if name_field else [None] * sum(ok))]),
+                               geometry=[g for g in geoms if g is not None], crs=crs)
+        frames.append(out)
+        rec["written"] = len(out)
+        repeated = len(ids) - len(set(ids)) if (id_field and dfields) else None
+        rec["id_field"], rec["repeated_ids"] = id_field, repeated
+        if dfields:
+            s_ok, e_ok = [s for s in starts if s is not None], [e for e in ends if e is not None]
+            rec["date_fields"] = list(dfields)
+            rec["date_range"] = [min(s_ok), max(e_ok)] if s_ok and e_ok else None
+            rec["all_valid_window"] = [max(s_ok), min(e_ok)] if s_ok and e_ok else None    # every record valid at once
+            if date is None and repeated:
+                rec["warning"] = (f"{repeated} features repeat an id ({id_field}): several dated versions overlap the "
+                                  "map and no map date is set; give the map date (--map-date)")
+            elif date is not None and id_field:
+                after = list(df[id_field])
+                said = []
+                if len(after) != len(set(after)):
+                    said.append(f"{len(after) - len(set(after))} features valid on {date} repeat an id ({id_field}): "
+                                "their dates overlap")
+                gone = sorted(set(map(str, ids)) - set(map(str, after)))
+                if gone:
+                    said.append(f"{len(gone)} {id_field} values of the map extent have no record valid on {date} "
+                                f"({', '.join(gone[:5])}{', ...' if len(gone) > 5 else ''})")
+                if said:
+                    rec["warning"] = "; ".join(said)
+        recs.append(rec)
+    lines = (pd.concat(frames, ignore_index=True) if frames
+             else gpd.GeoDataFrame(dict(layer=[], src_fid=[], name=[]), geometry=[], crs=crs))
+    return gpd.GeoDataFrame(lines, geometry="geometry", crs=crs), recs
+
+
+def geo2pix(geom, transform):
+    inv = ~transform
+    return affine_transform(geom, [inv.a, inv.b, inv.d, inv.e, inv.c, inv.f])
+
+
+def border_zone(lines, buffer_deg: float, m: MapImage):
+    """the zone within `buffer_deg` of reference lines (geometries in the map CRS: lines, or polygons whose
+    boundaries are taken), clipped to the map extent; None when there are no lines. Research: common/geo.border_zone,
+    which took the `.boundary` of the file's features: right for polygons, but the boundary of a line is its two end
+    points, so a lines file gave a zone of small circles. For a map that is not in degrees the zone is built in
+    EPSG:4326 (the buffer is in degrees) and reprojected."""
+    geoms = [g for g in (as_lines(g) for g in lines) if g is not None]
+    if not geoms:
+        return None
+    bbox = map_bbox(m)
     if m.crs.is_geographic:
-        states = states.to_crs(m.crs)
-        bnd = shapely.union_all(states.boundary.simplify(buffer_deg / 4).values).intersection(bbox)
+        bnd = shapely.union_all([shapely.simplify(g, buffer_deg / 4) for g in geoms]).intersection(bbox)
         zone = bnd.buffer(buffer_deg, quad_segs=2)
     else:
-        states = states.to_crs("EPSG:4326")
-        z = shapely.union_all(states.boundary.simplify(buffer_deg / 4).values).buffer(buffer_deg, quad_segs=2)
+        g4326 = gpd.GeoSeries(geoms, crs=m.crs).to_crs("EPSG:4326")
+        z = shapely.union_all(g4326.simplify(buffer_deg / 4).values).buffer(buffer_deg, quad_segs=2)
         zone = gpd.GeoSeries([z], crs="EPSG:4326").to_crs(m.crs).iloc[0].intersection(bbox)
+    if zone.is_empty:
+        return None
     shapely.prepare(zone)
-    _BORDER_CACHE[key] = zone
     return zone
 
 

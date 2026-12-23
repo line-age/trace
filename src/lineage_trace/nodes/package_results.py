@@ -30,7 +30,7 @@ from shapely.geometry import LineString, MultiLineString, Point, Polygon
 from .. import vector
 from ..agent import decisions as D
 from ..raster import load_map
-from .extract_lines import JUNCTION_COLUMNS, LINE_COLUMNS
+from .extract_lines import JUNCTION_COLUMNS, line_columns
 from .extract_text import COLUMNS as TEXT_COLUMNS
 
 PIPELINE_COLUMNS = dict(pipeline_id="object", commodity="object", status="object", operator="object", label="object",
@@ -122,10 +122,10 @@ def run(state: dict, settings) -> dict:
     types = {"pipelines": "MultiLineString", "uncertain": "MultiLineString", "text": "Polygon"}
     if settings.output.include_candidates:
         layers["candidate_lines"] = vector.frame(
-            [dict({k: l[k] for k in LINE_COLUMNS}, pipeline_id=owner.get(l["line_id"]), uncertain_id=uowner.get(l["line_id"]))
+            [dict({k: l[k] for k in line_columns(lines)}, pipeline_id=owner.get(l["line_id"]), uncertain_id=uowner.get(l["line_id"]))
              for l in lines],
             [vector.pix2geo(LineString(l["xy"]), m.transform) for l in lines], m.crs,
-            dict(LINE_COLUMNS, pipeline_id="object", uncertain_id="object"))
+            dict(line_columns(lines), pipeline_id="object", uncertain_id="object"))
         layers["junction_pieces"] = vector.frame(
             [dict({k: l[k] for k in JUNCTION_COLUMNS}, pipeline_id=jowner.get(l["junction_piece_id"])) for l in junction],
             [vector.pix2geo(LineString(l["xy"]), m.transform) for l in junction], m.crs, dict(JUNCTION_COLUMNS, pipeline_id="object"))

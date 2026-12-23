@@ -54,7 +54,8 @@ def cmd_run(a) -> int:
     else:
         if saver is not None:
             saver.delete_thread(run_id)                                 # an earlier, finished run of this name
-        inp = start_input(a.image, s, run_id=run_id, instructions=_text_or_file(a.instructions), extra_files=a.extra or [])
+        inp = start_input(a.image, s, run_id=run_id, instructions=_text_or_file(a.instructions), extra_files=a.extra or [],
+                          states=a.states, counties=a.counties, map_date=a.map_date)
     print(f"run {run_id}  ->  {run_dir}" + ("   (continuing)" if resume else ""), flush=True)
 
     def stop(signum, frame):
@@ -130,6 +131,10 @@ def main(argv=None) -> None:
     r.add_argument("--run-id", help="name of the run and of its folder (default: <image name>-<time>)")
     r.add_argument("--instructions", help="which symbols mean what on this sheet; text, or @file")
     r.add_argument("--extra", nargs="*", help="files handed to the agent as they are (legend crop, company index ...)")
+    r.add_argument("--states", help="state borders (lines or polygons, any format GDAL reads) -> on_state_border; "
+                                    "default: settings lines.state_borders")
+    r.add_argument("--counties", help="county lines for the map's time (lines or polygons) -> on_county_line")
+    r.add_argument("--map-date", help="the map's date, yyyymmdd: a dated county file (START/END fields) is filtered to it")
     r.add_argument("--text-mode", choices=["quality", "fast"])
     r.add_argument("--agent", choices=["claude", "skip"])
     r.add_argument("--model", help="model for the agent (default: the SDK's)")

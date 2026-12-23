@@ -17,13 +17,23 @@ from ..status import progress
 CONTRACT = Path(__file__).resolve().parents[1] / "agent" / "contract.md"
 
 
+def contract_parts(tb: ToolBox) -> dict[str, str]:
+    """the parts of the contract that name what only a run with reference files has (a counties file: the column
+    `on_county_line`; a states or counties file: prep step 07). Without them the contract is the one of phase 2."""
+    flags = "`on_state_border` (it follows a modern state\n  border or coast: usually not a pipeline),"
+    if tb.has_county:
+        flags += " `on_county_line` (it follows a county line of the\n  run's counties file: look at it before you record it),"
+    return dict(line_flags=flags, prep_offset="`07_offset`, " if (tb.ws / "prep" / "07_offset").is_dir() else "")
+
+
 def prompts(state: dict, settings, tb: ToolBox) -> tuple[str, str]:
     """(system prompt, first message). System: the fixed contract. Message: the task prompt build_prompt filled for
     this sheet (it holds the caller's instructions and files), and a note if an earlier attempt left decisions."""
     w, h = tb.size
     system = CONTRACT.read_text().format(
         width=w, height=h, megapixels=state["image"]["megapixels"], km_per_px=state["image"]["km_per_px"],
-        map_id=state["image"]["map_id"], n_lines=len(tb.lines), n_junction=len(tb.junction), n_text=len(tb.text))
+        map_id=state["image"]["map_id"], n_lines=len(tb.lines), n_junction=len(tb.junction), n_text=len(tb.text),
+        **contract_parts(tb))
     parts = [Path(state["prompt"]["task"]).read_text().strip()]
     n, u = len(tb.store.data["pipelines"]), len(tb.store.data["uncertain"])
     if n or u:

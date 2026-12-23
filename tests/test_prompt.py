@@ -5,9 +5,10 @@ from pathlib import Path
 import pytest
 
 from lineage_trace import build_graph, start_input
-from lineage_trace.nodes.build_prompt import NO_INSTRUCTIONS, fill, summary_for_prompt
+from lineage_trace.nodes.build_prompt import (NO_INSTRUCTIONS, fill, instructions_block, prep_values, reference_values,
+                                              summary_for_prompt)
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "prompts" / "generic-prompt-graph-v1.md"
+TEMPLATE = Path(__file__).resolve().parents[1] / "prompts" / "generic-prompt-graph-v2.md"
 
 
 def files_named_are_there(task: str, ws: Path):
@@ -45,6 +46,12 @@ def test_the_prompt_is_filled_for_the_sheet(sheet, settings, no_models, tmp_path
     assert not re.findall(r"\{[A-Z][A-Z0-9_]*\}", task) and "<!--" not in task
     assert task.startswith(f"# Find the pipelines on a historical map: {final['image']['map_id']}")
     assert "#### Ink colours" in task and "#### Tiles (06)" in task and "Not measured: no state or county file" in task
+    # no reference files: the prompt is v1's, word for word, filled with the same measurements
+    assert "Reference lines" not in task and "on_county_line" not in task and "`07_offset`" not in task
+    values = dict(LABEL=final["image"]["map_id"], PREP_SUMMARY=summary_for_prompt(Path(p["summary"]).read_text()),
+                  INSTRUCTIONS=instructions_block("red is gas", ["legend.txt"]),
+                  **prep_values(final["prep"], p["summary"]), **reference_values(final, settings))
+    assert task == fill(TEMPLATE.with_name("generic-prompt-graph-v1.md").read_text(), values)
     assert "that person's reading" in task and "red is gas" in task and "`inputs/legend.txt`" in task
     run_dir = Path(final["run_dir"])
     assert p["summary"] == str(run_dir / "prep" / "09_summary" / "summary.md")

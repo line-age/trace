@@ -27,7 +27,7 @@ from .. import prep
 from ..raster import load_map
 
 LINE_FIELDS = ["line_id", "length_px", "length_km", "color", "color_name", "ink_id", "ink_share", "face_share",
-               "on_state_border", "n_pieces", "n_junctions",
+               "on_state_border", "on_county_line", "n_pieces", "n_junctions",
                "n_bends", "parallel_run", "max_join_px", "x_min", "y_min", "x_max", "y_max", "x_start", "y_start",
                "x_end", "y_end"]
 TEXT_FIELDS = ["text_id", "text", "kind", "conf", "votes", "ocr_text", "angle_deg", "height_px", "x", "y", "lon", "lat"]
@@ -56,7 +56,8 @@ def build(state: dict, settings) -> Path:
     text = json.loads(Path(state["text"]["json"]).read_text())
 
     with open(ws / "lines.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=LINE_FIELDS, extrasaction="ignore")
+        county = bool(data["lines"]) and "on_county_line" in data["lines"][0]       # only with a counties file
+        w = csv.DictWriter(f, fieldnames=[k for k in LINE_FIELDS if k != "on_county_line" or county], extrasaction="ignore")
         w.writeheader()
         for l in data["lines"]:
             w.writerow(dict(l, **_bbox(l["xy"])))
@@ -91,6 +92,11 @@ def build(state: dict, settings) -> Path:
     for l in data["lines"]:
         cv2.polylines(faded, [(np.asarray(l["xy"]) * s).astype(np.int32)], False, (200, 30, 40), 1, cv2.LINE_AA)
     cv2.imwrite(str(ws / "lines_overview.jpg"), cv2.cvtColor(faded, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 85])
+
+    ref = (state.get("lines") or {}).get("reference_lines")
+    (ws / "reference_lines.json").unlink(missing_ok=True)
+    if ref and Path(ref).is_file():                 # the state / county lines, for view_map's overlay `support`
+        shutil.copyfile(ref, ws / "reference_lines.json")
 
     copied = []
     for src in state.get("extra_files") or []:

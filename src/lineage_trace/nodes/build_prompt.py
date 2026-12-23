@@ -18,6 +18,14 @@ The template is filled by plain string replacement (it holds literal JSON braces
   {INSTRUCTIONS}   the run's instructions, marked as the caller's reading of the sheet, and the caller's files. A
                    template without this placeholder gets the same section at its end, so nothing the caller gave
                    is dropped
+  {REFERENCE_LINES} {BOUNDARY_RULE} {REFERENCE_CHECK} {REFERENCE_SUMMARY}
+                   the run's reference files (start_input: states, counties): a section with, per file, how many
+                   lines, how many through-lines carry the flag (`on_state_border`, `on_county_line`), and whether
+                   07_offset found the lines printed on the sheet (then the flag uses them shifted onto the print);
+                   the boundary rule, the check with the overlay `support`, the finish-summary item. Without a state
+                   or county file they are prompt v1's text (the section and the two additions empty), so the
+                   prompt is the one of a run before these files existed (`reference_values`; {STATES} and
+                   {COUNTIES} hold the per-file lines on their own)
   {PREP_OUTPUTS} {OVERVIEW} {COLOUR_SOURCES} {FIND_LINES} {TILES} {FACE_RULE} {LEFTOVER_QUERY}
                    the parts of the prompt that name prep files or the prep's columns (`ink_id`, `face_share`),
                    written for the prep steps that finished (`prep_values`). Without the prep, or after a failed
@@ -32,8 +40,10 @@ the candidate lines needs no prompt. When the template is there, skip mode build
 can be read before an agent run is paid for."""
 from __future__ import annotations
 
+import math
 import re
 import shutil
+import textwrap
 from pathlib import Path
 
 from .. import prep
@@ -88,6 +98,9 @@ ROWS = {   # prep step -> (what it holds, main files), as the agent sees them in
                    "`clusters.json`, `palette.png`, `colour_<id>_sample.jpg`"),
     "05_scales": ("Per colour: stroke widths, text height, dash length and gap", "`profile.json`"),
     "06_tiles": ("Overview with a named tile grid, and the tile windows", "`overview_grid.jpg`, `crops.csv`"),
+    "07_offset": ("Offset of the printed lines from each reference line set (the run's state and county files; the "
+                  "1-degree graticule on a map in degrees), matched or not", "`offset.json`, `montage_<ref>.jpg`, "
+                  "`vectors_<ref>.jpg`"),
     "08_type": ("Role of each colour (line, light, area, edge, speckle), how much line each line ink draws, and a "
                 "picture of each line ink", "`map_type.json`, `lines_<ids>.jpg`"),
     "09_summary": ("The summary below", "`summary.md`"),
@@ -155,6 +168,104 @@ def prep_values(info: dict | None, summary_file: str | None) -> dict[str, str]:
                 LEFTOVER_QUERY=left)
 
 
+REFERENCES = (("states", "on_state_border", "state border", "state borders"),
+              ("counties", "on_county_line", "county line", "county lines"))
+
+
+V1_BOUNDARY_RULE = ("- Being near a boundary doesn't settle what a line is: decide by its printed style, and say where a "
+                    "pipeline and\n  a boundary can't be told apart. Lines with `on_state_border` follow a modern state "
+                    "border or coast: look at\n  each one before you record it.")
+REFERENCE_INTRO = ("Lines from files given with this run, to help recognise printed boundaries. They may be modern or "
+                   "simplified,\nand offset from the print. The map alone is enough to do the task: if a file is not "
+                   "given, or the map doesn't\nprint what it holds, say so and skip what depends on it.")
+
+
+def reference_values(state: dict, settings) -> dict[str, str]:
+    """{REFERENCE_LINES}, {BOUNDARY_RULE}, {REFERENCE_CHECK}, {REFERENCE_SUMMARY}, and {STATES}, {COUNTIES}: what
+    the run was given and what was found, from extract_lines (`lines.references`)"""
+    from pyproj import CRS
+    support = state.get("support_files") or {}
+    used = (state.get("lines") or {}).get("references") or {}
+    img = state.get("image") or {}
+    deg = settings.lines.border_buffer_deg
+    if img.get("crs") and CRS.from_user_input(img["crs"]).is_geographic and img.get("transform"):
+        buf = deg / abs(img["transform"][0])
+    else:
+        buf = deg * 111.32 / img["km_per_px"] if img.get("km_per_px") else None
+    within = f"within about {buf:.0f} px of" if buf else "close to"
+    out = {}
+    for name, flag, noun, nouns in REFERENCES:
+        key = name.upper()
+        u = used.get(name)
+        # `on_county_line` exists only when the counties file gave lines (extract_lines); `on_state_border` always
+        false = f": `{flag}` is false for every line." if name == "states" else "."
+        if not support.get(name):
+            out[key] = f"Not given for this run{false}"
+            continue
+        if not u:
+            out[key] = f"`{Path(support[name]).name}` was given, but none of its lines were used{false}"
+            continue
+        n = u.get("features", u["n_lines"])
+        t = f"`{u['file']}`: {n} feature{'s' if n != 1 else ''} in the map extent"
+        if u.get("date") is not None:                   # only a dated file is filtered by the run's map date
+            t += f", {u['kept']} of them valid on {u['date']} (the run's map date) and used"
+        t += "."
+        for w in u.get("warnings", []):
+            t += f" Warning: {w}."
+        t += f" {u.get('n_flagged', 0)} through-lines have `{flag}` (at least 70 % of the line {within} a {noun})."
+        if u.get("shifted"):
+            short, turns = shift_text(u)
+            t += f" Step 07 found the {nouns} printed on the sheet ({short}): the "\
+                 f"flag and `view_map` overlay `support` use the lines shifted onto the print.{turns} Look at "\
+                 f"`prep/07_offset/montage_{name}.jpg` before relying on them."
+            if u.get("one_direction"):
+                t += " The shift was measured across the lines only, not along them."
+        elif "matched" in u:
+            t += (f" Step 07 did not find them printed on the sheet (not matched): the sheet may not print {nouns}, or "
+                  f"prints them differently. The flag uses the lines as the file has them; check by looking.")
+        else:
+            t += " Their offset from the print was not measured: the flag uses the lines as the file has them."
+        out[key] = t
+    if not any(support.values()):           # prompt v1's text: the run is the one it was before these files
+        return dict(out, REFERENCE_LINES="", BOUNDARY_RULE=V1_BOUNDARY_RULE, REFERENCE_CHECK="", REFERENCE_SUMMARY="")
+    flags = "`on_state_border` or `on_county_line`" if "counties" in used else "`on_state_border`"
+    bullets = [wrap(f"- State borders: {out['STATES']}"), wrap(f"- County lines: {out['COUNTIES']}")]
+    return dict(out,
+                REFERENCE_LINES=f"## Reference lines\n\n{REFERENCE_INTRO}\n\n" + "\n".join(bullets) + "\n\n",
+                BOUNDARY_RULE=wrap("- Reference lines only help recognise printed boundaries. Being near one doesn't "
+                                   "settle what a line is: decide by its printed style, and say where a pipeline and a "
+                                   f"boundary can't be told apart. Lines with {flags} follow a reference line: look at "
+                                   "each one before you record it. Don't move your choices to fit a reference line."),
+                # these two continue lines of v1 whose wrapping must stay as it is (v1's text without the files);
+                # "boundary." + REFERENCE_CHECK is 108 characters, within WIDTH
+                REFERENCE_CHECK=" Where your pipelines run near the reference lines, look at them with `view_map` overlay `support`.",
+                REFERENCE_SUMMARY="the\n   reference lines you relied on, and whether they match the print; ")
+
+
+WIDTH = 112                                  # the widest line of the prompt templates
+
+
+def wrap(bullet: str) -> str:
+    """a Markdown bullet wrapped like the template's"""
+    return textwrap.fill(bullet, WIDTH, subsequent_indent="  ", break_long_words=False, break_on_hyphens=False)
+
+
+def shift_text(u: dict) -> tuple[str, str]:
+    """07's shift of a reference, in words that agree with the summary's "Shift at the windows: median dx, dy":
+    (in the brackets after "matched", a sentence of its own or ""). The median length of the shift and the length of
+    the median (dx, dy) agree when the shift points one way across the sheet; when it turns (the length of the
+    median is under 3/4 of the median length), the sentence gives both."""
+    n = u["shift_median_px"]
+    if "shift_dx" not in u:
+        return f"matched, median shift {n} px", ""
+    dx, dy = u["shift_dx"], u["shift_dy"]
+    parts = f"dx {dx:+.0f}, dy {dy:+.0f} px"
+    if math.hypot(dx, dy) >= 0.75 * n:
+        return f"matched, median shift {n} px: {parts}", ""
+    return "matched", (f" The shift turns across the sheet: it is {n} px long at the median window, but the median "
+                       f"of each part is {parts}; the 3 x 3 cells under Offsets (07) show how it varies.")
+
+
 def _summary(state: dict) -> tuple[str | None, str, list[str]]:
     """(summary file, text for the prompt, warnings)"""
     info = state.get("prep")
@@ -209,7 +320,7 @@ def run(state: dict, settings) -> dict:
     files = [Path(f).name for f in state.get("extra_files") or []]
     values = dict(LABEL=state["image"]["map_id"], PREP_SUMMARY=summary_text,
                   INSTRUCTIONS=instructions_block(state.get("instructions") or "", files),
-                  **prep_values(state.get("prep"), summary_file))
+                  **prep_values(state.get("prep"), summary_file), **reference_values(state, settings))
     template = pf.read_text()
     used = [k for k in values if "{" + k + "}" in template]
     task = fill(template, values)

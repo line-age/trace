@@ -48,6 +48,8 @@ class TraceState(TypedDict, total=False):
     run_dir: str                   # folder of this run (set by `start_input`)
     instructions: str              # which symbols mean what on this sheet, in words ("dotted red is gas, ...")
     extra_files: list[str]         # files handed to the agent as they are (legend crop, company index, notes ...)
+    support_files: dict[str, str]  # reference lines: "states", "counties" -> path (optional; see start_input)
+    map_date: int | None           # the map's date as yyyymmdd, if known: filters dated county files
 
     # ---- where the graph is
     stage: Annotated[str, _furthest]

@@ -16,14 +16,16 @@ Two things are added here rather than copied:
 Writes 09_summary/: summary.md, step.json.
 
 Changed from the kit: run by the `build_prompt` node (`run(ctx)`) instead of from the command line; the offsets
-section is written only when 07_offset ran (it needs support files, which come in phase 3), otherwise it says that
-nothing was measured; the tiles are windows to look at (no tile images are written); the map type line names no
+section says why nothing was measured: no state or county file (07 then does not run, and the summary is the one
+of a run before these files existed), 07 failed (it runs last, so a failure leaves the rest), or no reference; the
+tiles are windows to look at (no tile images are written); the map type line names no
 script option, since the model has no scripts; the last known limit points to the tracer's lines.
 """
 from __future__ import annotations
 
 import csv
 import datetime
+from pathlib import Path
 
 import numpy as np
 
@@ -32,6 +34,34 @@ from . import common as C
 
 def fmt(v, n=0):
     return "-" if v is None else f"{v:.{n}f}"
+
+
+def field_shift(f: dict, W: int, H: int):
+    """the shift (dx, dy px) of 07's fitted field `f` at a pixel (col, row)"""
+    deg, cx, cy = f["degree"], np.array(f["coef_x"]), np.array(f["coef_y"])
+
+    def shift(col, row):
+        x, y = (col - W / 2) / (W / 2), (row - H / 2) / (H / 2)
+        b = [1.0] + ([x, y] if deg >= 1 else []) + ([x * x, x * y, y * y] if deg >= 2 else [])
+        return float(np.dot(b, cx[:len(b)])), float(np.dot(b, cy[:len(b)]))
+    return shift
+
+
+def window_shift_medians(root, name: str) -> tuple[float, float] | None:
+    """median dx, dy (px) of 07's field at the windows of reference `name`: the "Shift at the windows" of the
+    summary; None without a field"""
+    root = Path(root)
+    off_file = root / "07_offset" / "offset.json"
+    if not off_file.exists():
+        return None
+    f = (C.read_json(off_file)["references"].get(name) or {}).get("field")
+    if not f:
+        return None
+    m = C.read_json(root / "01_inputs" / "inputs.json")["map"]
+    shift = field_shift(f, m["width"], m["height"])
+    sh = np.array([shift(float(w["col"]), float(w["row"])) for w in csv.DictReader(open(root / "07_offset" / "windows.csv"))
+                   if w["reference"] == name])
+    return (float(np.median(sh[:, 0])), float(np.median(sh[:, 1]))) if len(sh) else None
 
 
 def run(ctx):
@@ -68,8 +98,12 @@ def run(ctx):
                 dates = (f"; dated ({', '.join(ly['date_fields'])}): records from {ly['date_range'][0]} to "
                          f"{ly['date_range'][1]}, all valid together from {ly['all_valid_window'][0]} to "
                          f"{ly['all_valid_window'][1]}")
+                if ly.get("date") is not None:
+                    dates += f"; kept {ly['kept']} valid on {ly['date']} (the run's map date)"
             L.append(f"- Support `{name}`: {ly['geometry']}, {ly.get('in_map_extent', ly.get('features'))} "
                      f"features in the map extent{dates}. In the map CRS, clipped: `01_inputs/support_{name}.gpkg`.")
+            if ly.get("warning"):
+                L.append(f"  - Warning: {ly['warning']}.")
     L.append("")
 
     # frame
@@ -110,8 +144,12 @@ def run(ctx):
 
     # offsets
     L += ["## Offsets (07)", ""]
-    if off is None:
+    if off is None and not inp.get("support"):
         L += ["- Not measured: no state or county file was given for this run.", ""]
+    elif off is None:
+        L += ["- Not measured: step 07 failed (see `log.md`).", ""]
+    elif not off["references"]:
+        L += [f"- Not measured: {off.get('note', 'no reference')}.", ""]
     else:
         L += [f"Search radius {off['search_px']} px, window length {off['window_px']} px. Montage and vectors per "
               f"reference: `07_offset/montage_<ref>.jpg`, `vectors_<ref>.jpg`; windows in `07_offset/windows.csv`.", ""]
@@ -130,13 +168,7 @@ def run(ctx):
             if not r["matched"]:
                 L.append(head + " Not a measurement: the map may not print it, or it fits no smooth field.")
                 continue
-            cx = np.array(f["coef_x"])
-            cy = np.array(f["coef_y"])
-
-            def shift(col, row):
-                x, y = (col - W / 2) / (W / 2), (row - H / 2) / (H / 2)
-                b = [1.0] + ([x, y] if deg >= 1 else []) + ([x * x, x * y, y * y] if deg >= 2 else [])
-                return float(np.dot(b, cx[:len(b)])), float(np.dot(b, cy[:len(b)]))
+            shift = field_shift(f, W, H)
             wr = [(float(w["col"]), float(w["row"])) for w in rows if w["reference"] == name]
             sh = np.array([shift(*w) for w in wr]) if wr else np.zeros((0, 2))
             if len(sh):

@@ -70,6 +70,11 @@ uv run lineage-trace run ../maps/1955_NG_G3701-P4-1955-U5_modified.tif \
 uv run lineage-trace status fpc1955         # from another terminal: where is it
 ```
 
+Optional reference lines: `--states FILE` (state borders; default: the setting `lines.state_borders`) and
+`--counties FILE` (county lines for the map's time), each a file of lines or polygons in any format GDAL reads, and
+`--map-date yyyymmdd` to keep only the records of a dated county file that are valid on that date. See
+[Reference lines](#reference-lines-state-and-county-files).
+
 Models: the line tracer needs none. The text stage needs the OCR weights in `weights_dir`
 (`ppocr_big/`, `ppocrv5/`, `doctr/`). The research folder `lineage-tracing-models/weights` has them and can be
 used as it is; `scripts/download_models.sh` fetches the same files.
@@ -108,7 +113,7 @@ state["result"]["gpkg"]
 | `pipelines` | MultiLineString | One feature per pipeline: `pipeline_id`, `commodity`, `status`, `operator`, `label`, `confidence`, `evidence`, `attributes` (JSON), `length_km`, `n_lines`, `n_parts`, `max_bridge_px`, `source_line_ids` (JSON), `map_id` |
 | `uncertain` | MultiLineString | Lines the agent left out or doubted, for a person to review: `uncertain_id`, `reason`, `label`, `length_km`, `n_lines`, `n_parts`, `source_line_ids` (JSON), `map_id` |
 | `text` | Polygon | One feature per label read on the map: `text`, `kind` (number, place, county, state, known, word, other), `conf`, `votes`, `ocr_text`, `angle_deg`, `height_px`, `lon`, `lat` |
-| `candidate_lines` | LineString | Every traced through-line with its attributes (`color`, `ink_id`, `ink_share`, `face_share`, `on_state_border`, `n_junctions`, `n_bends`, `parallel_run`, `max_join_px`, ...), the `pipeline_id` it went to and the `uncertain_id` it is in, if any |
+| `candidate_lines` | LineString | Every traced through-line with its attributes (`color`, `ink_id`, `ink_share`, `face_share`, `on_state_border`, `on_county_line` (with a counties file), `n_junctions`, `n_bends`, `parallel_run`, `max_join_px`, ...), the `pipeline_id` it went to and the `uncertain_id` it is in, if any |
 | `junction_pieces` | LineString | Centre-line inside junctions that no through-line accounts for |
 
 Text is a layer of the same GeoPackage, as polygons: the box keeps the position, size and angle of the
@@ -131,22 +136,51 @@ sheet only, and write `<run>/prep/<NN_step>/` with the kit's folder and file nam
 
 | Step | What it measures | Main outputs |
 |---|---|---|
-| `01_inputs` | size, CRS, warp fill | `inputs.json`, `fill.npz` |
+| `01_inputs` | size, CRS, warp fill; the run's state / county files reprojected, clipped to the map, polygons turned into their boundary lines, dated records filtered by the map date | `inputs.json`, `fill.npz`, `support_<name>.gpkg` |
 | `02_ink` | paper colour, global and local; ink = colour distance to the local paper above the paper's own noise | `ink.npz`, `strength.npy`, `paper_small.npz` |
 | `03_frame` | neat line, its band, the map face; no closed frame = whole scanned area | `face.npz`, `layout.json`, `overview_layout.jpg` |
 | `04_colours` | ink colours from histogram modes in Lab with a valley test; per colour: isolated share, drop below paper, touching colours | `labels.npy`, `clusters.json`, `palette.png`, `colour_<k>_sample.jpg` |
 | `05_scales` | per colour: stroke widths, letter height, dash length and gap | `profile.json` |
 | `06_tiles` | overview and the 1024 px tile grid (no tile images: the agent uses `view_map`) | `overview_grid.jpg`, `crops.csv` |
 | `08_type` | role of each colour (line, light, area, edge, speckle, not ink), centre-line length per line ink | `map_type.json`, `lines_<ids>.jpg` |
+| `07_offset` | offset of the printed lines from each reference (the state / county files, and the 1-degree graticule on a map in degrees): a smooth shift field fitted on straight windows, matched or not. Only when the run has a state or county file; runs last, so a failure costs only the offsets | `offset.json`, `<ref>_shifted.gpkg` (when matched), `montage_<ref>.jpg`, `vectors_<ref>.jpg`, `windows.csv` |
 | `09_summary` | one page of the above for the agent's prompt, with a map of the tiles that hold map, little ink or margin (written by `build_prompt`) | `summary.md` |
 
 What the rest of the workflow takes from them: per through-line `ink_id` (the colour of `04_colours` under most of
 it), `ink_share` and `face_share` (`extract_lines`; filters of `find_lines`), and the table of inks and the map
-face in the agent's `sheet.json`; the summary (09) in the agent's task prompt, and the pictures, tables and JSON
+face in the agent's `sheet.json`; the reference lines, shifted onto the print where 07 matched them
+(`on_state_border`, `on_county_line`); the summary (09) in the agent's task prompt, and the pictures, tables and JSON
 (no masks) in `agent/prep/`, where the agent can open them. If a step fails, the steps after it are skipped with a warning and the lines go
 without those attributes. `prep/log.md` has every step's log.
 
 The tracer keeps its own ink mask: the prep's ink mask is used only by the prep steps.
+
+### Reference lines (state and county files)
+
+A run can be given a file of state borders (`--states`, default `lines.state_borders`) and one of county lines
+(`--counties`), lines or polygons in any format GDAL reads, and the map's date (`--map-date yyyymmdd`). A file
+that is given but missing stops the run at the start. With the files:
+
+- prep step 01 reprojects them to the map, clips them, turns polygons into boundary lines and, when the map date is
+  given and the file has START / END date fields, keeps the records valid on that date (without a date, versions
+  of the same unit that overlap the map are reported, not chosen). With a date it records how many it kept, and
+  warns when an id is still repeated (dates that overlap) or an id of the map extent has no record valid on that
+  date; the prep summary prints both;
+- prep step 07 measures how far the printed lines sit from them; where it finds them printed (matched), the lines
+  are shifted onto the print;
+- `extract_lines` marks each through-line that lies for at least 70 % of its length within `lines.border_buffer_deg`
+  of a state border (`on_state_border`) or a county line (`on_county_line`), using the shifted lines where 07 matched
+  them. Without the prep it reads the files itself, unshifted;
+- the agent gets the flags in `lines.csv` and as `find_lines` filters, the overlay `support` of `view_map` (the
+  lines as the flags used them, with its pipelines), and a line in its task prompt per file: given or not, its
+  features in the map extent (and for a dated file how many are valid on the map date), how many lines carry the
+  flag, matched or not, and the shift as the prep summary gives it.
+
+Without either file a run is the run it was before these inputs existed (phase 2): no step 07, no
+`on_county_line` column, no overlay `support`, the same contract and tool descriptions, and the task prompt v2
+fills to v1's text word for word (`tests/test_prompt.py` checks it). On 1924 the county flag marks about a
+fifth of the traced lines (county lines there often follow rivers): it says "look at this line", not "this is no
+pipeline".
 
 ## State: where a run is
 
@@ -177,18 +211,20 @@ Claude agent (`claude-agent-sdk`) in it. The agent gets:
 
 - tables of everything extracted (`lines.csv`, `junction_pieces.csv`, `text.csv`, `sheet.json`), overview pictures,
   the prep outputs it may open (`prep/`), and your extra files in `inputs/`;
-- tools: `view_map` (look at any region, with the lines and their ids, the labels, its own selection, or the
-  bare scan), `find_lines`, `line_details`, `find_text`, `set_pipelines`, `remove_pipelines`, `set_uncertain`,
+- tools: `view_map` (look at any region, with the lines and their ids, the labels, its own selection, the
+  run's state and county lines when it has them, or the bare scan), `find_lines`, `line_details`, `find_text`, `set_pipelines`, `remove_pipelines`, `set_uncertain`,
   `remove_uncertain`, `list_pipelines`, `finish`; plus read-only `Read`, `Glob`, `Grep` kept inside that folder;
 - two prompts: the fixed contract (`src/lineage_trace/agent/contract.md`: workspace, tools, rules, decision
   format) as system prompt, and the **task prompt** `agent/prompt_task.md`.
 
-The task prompt is a template (`prompts/generic-prompt-graph-v1.md`, setting `agent.prompt_file`) that
+The task prompt is a template (`prompts/generic-prompt-graph-v2.md`, setting `agent.prompt_file`) that
 `build_prompt` fills for the run. It is the prompt kit's v2h5 prompt (branch `prompt-kit`), rewritten for this
-graph's tools, and holds nothing about any one map. Its placeholders: `{LABEL}` (the map id), `{PREP_SUMMARY}`
-(the prep summary, or a note that the prep did not run), `{INSTRUCTIONS}` (the run's `instructions`, marked as
-the caller's reading of the sheet, which the agent follows unless the map shows otherwise, and the list of extra
-files). A template without `{INSTRUCTIONS}` gets that section at its end; a placeholder nothing fills stops the
+graph's tools, and holds nothing about any one map. v1 (`generic-prompt-graph-v1.md`) is kept as it was run; v2
+adds the reference lines, and without a state or county file it is v1 word for word. Its placeholders: `{LABEL}` (the map id), `{PREP_SUMMARY}` (the prep summary, or a note
+that the prep did not run), `{INSTRUCTIONS}` (the run's `instructions`, marked as the caller's reading of the
+sheet, which the agent follows unless the map shows otherwise, and the list of extra files), and four for the
+reference files (`{REFERENCE_LINES}`, `{BOUNDARY_RULE}`, `{REFERENCE_CHECK}`, `{REFERENCE_SUMMARY}`: per file
+what was found, and the rules that use them; v1's text when the run has none). A template without `{INSTRUCTIONS}` gets that section at its end; a placeholder nothing fills stops the
 run. Its first HTML comment is for whoever edits it and is not sent.
 
 Lines the agent could take for pipelines but leaves out or doubts (a dashed line the legend doesn't list, a line
@@ -270,7 +306,12 @@ text and pictures; a scripted stand-in for the agent drives the same tools throu
 ## Known limits
 
 - The tracer traces all linework: pipelines, rivers, roads, borders, frames. Picking the pipelines is the agent's
-  job. The task prompt (`prompts/generic-prompt-graph-v1.md`) has not been run by an agent yet.
+  job. Task prompt v1 has been run by the agent on the 1919 and 1924 sheets; v2 (the default, with the reference
+  lines) has not been run yet.
+- The graticule is a reference of prep step 07 only on maps whose coordinates are in degrees, and 07 runs only
+  with a state or county file. The state border
+  file of the research (`ne_50m_admin_1_states_provinces_lines`) is modern and simplified: matched on all four
+  maps, but measured across the lines only on 1919 and 1924 (`one_direction`).
 - Limits of the research methods carry over: joins through bands of touching lines are plausible, not verified;
   packed thin lines on the 1953 sheet are joined wrongly in places; digits touching a line are still traced;
   text recall is about 78 % for numbers and town names, lower for letter-spaced names.
@@ -297,7 +338,7 @@ src/lineage_trace/
   agent/        workspace, tools, decision file, SDK runner, contract.md
   raster.py  vector.py
 QUICK-START.md                     how to run it on your own image
-prompts/generic-prompt-graph-v1.md the agent's task prompt template (from the prompt kit's v2h5)
+prompts/generic-prompt-graph-v2.md the agent's task prompt template (the default; v1 as it was run)
 trace.example.yaml                 settings
 examples/research_maps.yaml        per-map inputs for the four research maps
 scripts/download_models.sh         OCR weights

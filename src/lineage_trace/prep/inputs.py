@@ -3,12 +3,16 @@
 - The map: size, bands, CRS, geotransform, pixel size, extent.
 - Warp fill: the constant pure-black (0,0,0) area a warp leaves around the scan, connected to
   the raster edge, grown by the resampling ring. Every later step ignores it.
+- Each support file (the run's state and county files, `Ctx.support`): layers, geometry type, CRS, fields, feature
+  count, date fields and their range. Reprojected to the map CRS, clipped to the map extent, polygons turned into
+  boundary lines, and written as support_<name>.gpkg. If the map's date is given (`Ctx.date`) and the file has
+  START/END date fields, only features valid on that date are kept.
 
-The support files (state and county lines: reprojected, clipped, filtered by date) come with the optional inputs
-of a later phase; until then `support` is empty. The map part is read with rasterio instead of GDAL; the values
-are the same, the names of band types and colours are GDAL's.
+Changed from the kit: the map and the support files are read with rasterio and geopandas (pyogrio) instead of
+GDAL / OGR (`vector.read_reference`, which extract_lines also uses when the prep is off); the values are the same,
+the names of band types, colours and geometry types are GDAL's. Field types in inputs.json are numpy's.
 
-Writes 01_inputs/: inputs.json, fill.npz, step.json.
+Writes 01_inputs/: inputs.json, fill.npz, support_<name>.gpkg, step.json.
 """
 from __future__ import annotations
 
@@ -65,6 +69,22 @@ def run(ctx: C.Ctx):
     step.log(f"warp fill {fill.mean():.1%} of the raster")
 
     sup = {}
+    if ctx.support:
+        from .. import vector
+        from ..raster import load_map
+        m = load_map(ctx.map)
+        for name, path in ctx.support.items():
+            if not path:
+                continue
+            lines, layers = vector.read_reference(path, m.crs, vector.map_bbox(m), ctx.date)
+            gpkg = step.dir / f"support_{name}.gpkg"
+            gpkg.unlink(missing_ok=True)
+            lines.to_file(gpkg, layer="lines", driver="GPKG", engine="pyogrio", geometry_type="MultiLineString")
+            sup[name] = dict(path=str(path), layers=layers, written=len(lines), gpkg=str(gpkg))
+            step.log(f"support {name}: {len(lines)} features written")
+            for L in layers:
+                if "warning" in L:
+                    step.log(f"  WARNING {name}/{L['name']}: {L['warning']}")
     C.write_json(step.dir / "inputs.json", dict(label=ctx.label, map=info, date=ctx.date, support=sup))
     step.result("warp_fill_fraction", info["warp_fill_fraction"])
     step.result("support_written", {k: v["written"] for k, v in sup.items()})

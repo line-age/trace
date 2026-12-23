@@ -8,7 +8,8 @@ No contrast stretch, CLAHE, denoising, binarising or up-scaling: none of them he
 Writes lines/ink_mask.npz (bit-packed mask) for the extraction node and lines/ink_mask.png for looking at.
 
 Then the sheet is measured with the prep steps of the prompt kit (`lineage_trace.prep`, settings `prep.enabled`):
-paper and ink, map face, ink colours, stroke widths and dashes, tile grid, role of each colour. They write
+paper and ink, map face, ink colours, stroke widths and dashes, tile grid, role of each colour, and the offset of
+the printed lines from the run's state / county files and the graticule. They write
 prep/<NN_step>/ in the run folder. The tracer keeps its own ink mask; extract_lines takes the map face and the ink
 colour of each line from the prep. If a prep step fails, the rest of the prep is skipped with a warning and the
 workflow goes on without those attributes."""
@@ -51,7 +52,8 @@ def run(state: dict, settings) -> dict:
                                  variant="ink_lines_v3" if screens else "ink_lines_v2"))
     del mask
     if settings.prep.enabled:
-        ctx = prep.Ctx(label=state["run_id"], map=state["image_path"], root=Path(state["run_dir"]) / "prep")
+        ctx = prep.Ctx(label=state["run_id"], map=state["image_path"], root=Path(state["run_dir"]) / "prep",
+                       date=state.get("map_date"), support=state.get("support_files") or None)
         info = prep.run_all(ctx, lambda done, total, name: progress(state, "preprocess_lines", done, total,
                                                                     f"prep steps done (next: {name})"))
         update["prep"] = info

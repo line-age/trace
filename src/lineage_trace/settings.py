@@ -28,7 +28,8 @@ class LineSettings:
     min_len_px: float = 15.0       # shortest centre-line piece kept
     lettering_boxes: str = "voted"         # text boxes used to remove lettering: voted (kept labels + anything two OCR
                                            # passes found; best on the labelled crops) | labels | all
-    state_borders: Path | None = None      # polygon file of modern state borders -> attribute on_state_border
+    state_borders: Path | None = None      # file of modern state borders (polygons or lines): the default of a run's
+                                           # states file (--states) -> attribute on_state_border
     border_buffer_deg: float = 0.02
 
 
@@ -42,7 +43,7 @@ class PrepSettings:
 class AgentSettings:
     mode: str = "claude"           # claude: Claude Agent SDK | skip: no agent, the result holds the candidates only
     model: str | None = None       # None: the SDK's default model
-    prompt_file: Path = Path("prompts/generic-prompt-graph-v1.md")
+    prompt_file: Path = Path("prompts/generic-prompt-graph-v2.md")
     max_turns: int | None = 300
     max_budget_usd: float | None = None
     effort: str | None = None      # low | medium | high | xhigh | max

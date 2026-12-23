@@ -15,17 +15,7 @@ from conftest import H, ORIGIN, W, draw_sheet
 from lineage_trace import build_graph, start_input
 from lineage_trace.prep import STEPS
 
-
-@pytest.fixture()
-def framed(tmp_path) -> Path:
-    """the synthetic sheet with a neat line 20 px inside its edge"""
-    path = tmp_path / "framed.tif"
-    img = draw_sheet()
-    cv2.rectangle(img, (20, 20), (W - 21, H - 21), (25, 25, 25), 3)
-    with rasterio.open(path, "w", driver="GTiff", height=H, width=W, count=3, dtype="uint8", crs="EPSG:4326",
-                       transform=from_origin(*ORIGIN[:2], ORIGIN[2], ORIGIN[2])) as dst:
-        dst.write(np.transpose(img, (2, 0, 1)))
-    return path
+WITHOUT_FILES = [name for name, _ in STEPS if name != "07_offset"]     # 07 needs a state or county file
 
 
 def run(sheet, settings, run_id):
@@ -37,10 +27,11 @@ def run(sheet, settings, run_id):
 def test_prep_runs_every_step_into_the_run_folder(framed, settings, no_models):
     final = run(framed, settings, "p1")
     prep = final["prep"]
-    assert prep["error"] is None and prep["steps"] == [name for name, _ in STEPS]
+    assert prep["error"] is None and prep["steps"] == WITHOUT_FILES
     root = Path(final["run_dir"]) / "prep"
     assert prep["dir"] == str(root) and (root / "log.md").exists()
-    for name, _ in STEPS:                                  # the kit's layout: one folder per step, with step.json
+    assert not (root / "07_offset").exists()
+    for name in WITHOUT_FILES:                             # the kit's layout: one folder per step, with step.json
         assert json.loads((root / name / "step.json").read_text())["step"] == name
     clusters = json.loads((root / "04_colours" / "clusters.json").read_text())["colours"]
     assert len(clusters) >= 2                              # black and red at least
