@@ -1,0 +1,71 @@
+QUICK-START.md
+  s_343f044423cb99::t_24eb973c271860 177-187,189
+  s_343f044423cb99::t_caf176ce8d1e82 188
+  s_343f044423cb99::t_30db7625f9afa6 124,138-141,175
+README.md
+  s_343f044423cb99::t_beae354def5eea 73-77,116,139,146,151-152,158-184,214-215,220,222-227,309-314,341
+examples/research_maps.yaml
+  s_343f044423cb99::t_31e6ea7ab355a2 3-4,9-10,14-15,20,25
+prompts/generic-prompt-graph-v2.md
+  s_343f044423cb99::t_4762b030ebed53 1-128
+src/lineage_trace/agent/contract.md
+  s_343f044423cb99::t_40ebb3af2e83b9 21,29
+src/lineage_trace/agent/tools.py
+  s_343f044423cb99::t_ad3c971af1a077 25-26,44-48,83-84,148-165,182,208-209,220-221,228-229,250-252,395-398,400,404-405,410-412
+src/lineage_trace/agent/workspace.py
+  s_343f044423cb99::t_14a8059ca4c316 30,59-60,96-100
+src/lineage_trace/cli.py
+  s_343f044423cb99::t_09471c42d64f88 57-58,134-137
+src/lineage_trace/graph.py
+  s_343f044423cb99::t_c94e442ef51817 71-80,82-88,92-99,105
+src/lineage_trace/nodes/build_prompt.py
+  s_343f044423cb99::t_b07539c8dd1e0a 21-28,43,46,101-103,171-268,323
+src/lineage_trace/nodes/extract_lines.py
+  s_343f044423cb99::t_d270acc9788025 13-15,17-18,21-27,49,55-96,175,177,179-182,187,192-193,204,210-221,230,238-239
+src/lineage_trace/nodes/identify_pipelines.py
+  s_343f044423cb99::t_edd11215cc9659 20-28,35-36
+src/lineage_trace/nodes/package_results.py
+  s_343f044423cb99::t_701145263306eb 33,125,128
+src/lineage_trace/nodes/preprocess_lines.py
+  s_343f044423cb99::t_e56b4ac88b9632 11-12,55-56
+src/lineage_trace/prep/__init__.py
+  s_343f044423cb99::t_f2989c977c9a6c 4,11-16,21-23,32,36-41,48-50,61,72,128-157
+src/lineage_trace/prep/inputs.py
+  s_343f044423cb99::t_46998fb1328eee 6-9,11-13,15,72-87
+src/lineage_trace/prep/offset.py
+  s_343f044423cb99::t_a3af087c26e21c 1-395
+src/lineage_trace/prep/summary.py
+  s_343f044423cb99::t_03cbd24fcb4b1a 19-21,28,39-66,101-102,105-106,147,149-152,171
+src/lineage_trace/settings.py
+  s_343f044423cb99::t_ac4b99d0878ce3 31-32,46
+src/lineage_trace/state.py
+  s_343f044423cb99::t_18158e176494c7 51-52
+src/lineage_trace/vector.py
+  s_343f044423cb99::t_806e317ae9de02 85-86,89-96,98-124,127-217,219,222-223,225-226
+tests/conftest.py
+  s_343f044423cb99::t_2b811e2aaed855 53-64
+tests/test_prep.py
+  s_343f044423cb99::t_b64bc9812f1545 18,30,33-34
+tests/test_prompt.py
+  s_343f044423cb99::t_c4678af4af7884 8-9,11,49-54
+tests/test_references.py
+  s_343f044423cb99::t_e80850cb51deab 1-196
+trace.example.yaml
+  s_343f044423cb99::t_9f31498c032c97 17-19,29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.0",
+  "base_commit_sha": "057729b6d8fc370ca58905726373ec6aedfae2ea",
+  "prompts": {},
+  "sessions": {
+    "s_343f044423cb99": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89297f1a-a8a8-4dd3-9da4-28bad05e3700",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edgar Andrade <edgar.andrade@internetbrands.com>"
+    }
+  }
+}
