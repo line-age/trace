@@ -1,2 +1,8 @@
 work/
 __pycache__/
+
+.venv/
+*.egg-info/
+trace.yaml
+weights/
+.DS_Store
